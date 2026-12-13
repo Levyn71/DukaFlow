@@ -56,10 +56,26 @@ docker compose down            # keeps the volume; `down -v` deletes data
 Verification once Docker is available:
 
 ```powershell
-docker compose ps                                  # all healthy, migrate exited 0
-Invoke-RestMethod http://localhost:8080/api/health # database: up
+docker compose ps                                  # db/backend/frontend healthy, migrate exited 0
+Invoke-RestMethod http://localhost:8080/api/health # database: up (through the Nginx proxy)
 docker compose exec db psql -U dukaflow -d dukaflow -c '\dt'
 ```
+
+Container-level checks (prove the app serves from inside the image):
+
+```powershell
+docker compose exec frontend wget -qO- http://127.0.0.1/ | Select-Object -First 5
+docker compose exec backend  wget -qO- http://127.0.0.1:5050/api/health
+docker compose --profile seed run --rm seed
+```
+
+Expected: Nginx returns the SPA `index.html`; the API returns `"status":"ok","database":"up"`; the seed
+exits with `Seed complete: 8 categories, 28 products, 61 movements, 2 users.` Then sign in at
+<http://localhost:8080> and confirm the dashboard KPIs.
+
+Not yet executed: Docker Desktop is not installed on the development machine. The build stage now
+supplies a build-time `DATABASE_URL` (Prisma resolves it at config load; `generate` never connects),
+removing the only known build blocker. Record real results here after the first build.
 
 Rebuild after code changes: `docker compose up -d --build backend frontend`.
 
