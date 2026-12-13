@@ -1,0 +1,131 @@
+# DukaFlow — Development Progress
+
+This file is the running record of what has been completed, what was verified, and what is
+still pending. It is updated at the end of every phase. Nothing here claims a result that was
+not actually observed.
+
+Last updated: 2026-12-13
+
+---
+
+## Environment snapshot (verified)
+
+| Item | Value |
+| --- | --- |
+| OS / shell | Windows, Windows PowerShell 5.1 (VS Code terminal) |
+| Node / npm | v25.2.1 / 11.12.0 |
+| Git | 2.53.0 (user configured) |
+| PostgreSQL | Shared PostgreSQL 19 service on `127.0.0.1:5433` — `dukaflow_dev` / `dukaflow_test`, role `dukaflow` (project-local 5440 fallback stopped) |
+| Docker | **Not installed** — container configuration can be authored but not executed here |
+| API port | 5050 (port 5000 is occupied by TunnelBear on this machine) |
+| Web port | 5173 |
+
+## Phase 0 — Project foundation
+
+- [x] Inspected the working directory; `DukaFlow/` existed and was empty
+- [x] Initialised Git repository (`main`)
+- [x] Root `package.json` with orchestration scripts (npm, no workspace framework)
+- [x] `.gitignore` covering `.env`, `.secrets/`, `.devdata/`, `node_modules`, `dist`, generated Prisma client
+- [x] Root and backend `.env.example` templates (no real secrets)
+- [x] `scripts/setup-env.ps1` (generates JWT secret + demo account passwords)
+- [x] `scripts/setup-db.ps1` (creates least-privilege role + dev/test databases on PG19)
+- [x] PowerShell scripts parse-checked with the PowerShell AST parser
+
+## Phase 1 — Database and scaffolding
+
+- [x] Backend package.json / tsconfig (NodeNext ESM) / ESLint / Prettier
+- [x] Prisma 7 schema (`users`, `categories`, `products`, `stock_movements`)
+- [x] `prisma.config.ts` (Prisma 7 config with seed command)
+- [x] Backend bootstrap: env validation, structured logging, Prisma client, health endpoint, error envelope
+- [x] Frontend Vite + React + TypeScript + Tailwind v4 scaffold (API dev proxy configured)
+- [x] Backend dependencies installed (runtime) — 126 packages, exit 0
+- [x] Backend dev dependencies installed (TypeScript 5.9.3, Prisma 7.10.1, Vitest, Supertest, ESLint, Prettier)
+- [x] Frontend dependencies installed (React 19.3.1, Vite 8.4.2, Tailwind 4.3.5, shadcn CLI 4.24.1)
+- [x] shadcn/ui initialised (`radix-nova`, CSS variables) and base components added
+- [x] `prisma generate` succeeded (client generated to `src/generated/prisma`)
+- [x] Backend type-checks and lints cleanly (`tsc --noEmit`, `eslint`)
+- [x] Frontend production build succeeds (`tsc -b && vite build`)
+- [x] Initial and CHECK-constraint migrations authored (`prisma/migrations/20261213000000_init`,
+      `20261213000100_add_check_constraints`)
+- [x] Migrations applied (`prisma migrate deploy`: init + CHECK constraints) to `dukaflow_dev`
+- [x] Seed ran: 8 categories, 28 products, 61 movements, 2 users
+
+## Phase 2 — Backend modules
+
+- [x] Auth: bcrypt (cost 12), JWT in HttpOnly SameSite=Lax cookie, `/auth/me`, logout
+- [x] RBAC middleware (ADMIN/STAFF), login + API rate limits, Origin check on writes
+- [x] Categories (case-insensitive uniqueness, product counts, in-use deletion blocked)
+- [x] Products (search/filter/sort/pagination, SKU normalisation, opening-stock movement, archive)
+- [x] Inventory service: Serializable transactions, guarded stock-out, signed adjustments,
+      movement history with filters — stock can never go negative
+- [x] Dashboard aggregates (raw SQL for value and daily series), alerts, reports + CSV export
+- [x] Users (create, role change, deactivate, delete-with-history protection, last-admin guard)
+- [x] Central error envelope, Pino logging with redaction, `/api/health` with sanitised DB probe
+- [x] Type-checks (`tsc --noEmit`), lints (`eslint`) and builds (`tsc`) cleanly
+
+## Phase 3 — Frontend
+
+- [x] App shell: navy sidebar, mobile sheet, breadcrumbs, global search, alert notifications, user menu
+- [x] Login page with brand panel, validation and server-error handling
+- [x] Dashboard: six KPI cards, movement area chart, category bar chart, recent movements,
+      low-stock and recently-added lists, quick actions
+- [x] Products list (filters/sort/pagination/archive), detail page with movement history,
+      create/edit form with Zod validation
+- [x] Categories (search, create/edit dialog, safe delete), Inventory (stock-in/out/adjustment tabs
+      with live stock context), Movements (filters + detail dialog), Low stock (low/out tabs),
+      Reports (inventory, valuation, movements, CSV), Users (create, role/active actions),
+      Settings
+- [x] Loading, empty and error states; toasts; confirmation dialogs; responsive layout
+- [x] `tsc -b && vite build` and `eslint` pass
+
+## Phase 4 — Integration and QA
+
+- [x] Vitest/Supertest suites executed against `dukaflow_test`: **6 files, 40 tests passed**
+- [x] API verified end-to-end: `/api/health` up, login returns ADMIN, dashboard 28 products / 800 units / KES 144,125.00
+- [ ] Browser click-through of every page against the seeded dev database
+- [x] Test suites authored: auth, products, categories, inventory, RBAC, dashboard/alerts/reports
+
+## Phase 5 — Delivery configuration
+
+- [x] Backend multi-stage Dockerfile (build → migrate → non-root runtime)
+- [x] Frontend Dockerfile (Vite build → Nginx with `/api` proxy and SPA fallback)
+- [x] `docker-compose.yml`: postgres (internal), one-off migrate, API health check, Nginx, seed profile
+- [x] GitHub Actions workflow (Postgres service, lint/build/test, image builds)
+- [ ] Docker build/run verification — **impossible here: Docker is not installed**
+
+## Phase 6 — Documentation
+
+- [x] README, PROJECT_OVERVIEW, ARCHITECTURE, DATABASE_DESIGN, API_DOCUMENTATION, SETUP_GUIDE,
+      TESTING, DEVOPS_DEPLOYMENT, infrastructure/README
+- [x] Final test results recorded above (40 passing) and in `docs/TESTING.md`
+
+## Commands verified on this machine
+
+| Command | Result |
+| --- | --- |
+| `npm --prefix backend install` | 126 runtime + dev packages installed |
+| `npx prisma generate` | Client generated (Prisma 7.10.1) |
+| `npx tsc --noEmit` / `tsc` | Exit 0 |
+| `npm --prefix backend run lint` | Exit 0 |
+| `npm --prefix frontend run build` | Exit 0 (1.22 MB JS bundle, 357 kB gzip) |
+| `npm --prefix frontend run lint` | Exit 0 |
+| `.\scripts\setup-env.ps1` | `backend/.env` created with random secrets |
+| `.\scripts\setup-db.ps1` (5433) | Role `dukaflow` + both databases created, ownership verified |
+| `npm run db:local:init` (fallback) | PG19 cluster on 5440; both databases created |
+| `npx prisma migrate deploy` | Both migrations applied |
+| `npm --prefix backend run db:seed` | 8 categories, 28 products, 61 movements, 2 users |
+| `npx vitest run` | 6 files, 40 tests passed (~34s) |
+| `GET /api/health` (5050) | `status=ok, database=up` |
+| Login + `/dashboard/overview` | ADMIN session; 28 products, 800 units, KES 144,125.00 |
+| PowerShell AST parse of both scripts | No syntax errors |
+
+## Known constraints
+
+- **Database:** development and tests use the shared PostgreSQL 19 service on 5433
+  (`dukaflow_dev` / `dukaflow_test`, role `dukaflow`). `npm run db:local:init` remains available as
+  an isolated 5440 fallback if those credentials are ever unavailable.
+- Docker is not installed, so container configuration is authored and reviewed but unverified.
+- No cloud resources exist; Terraform is a documented roadmap only.
+- Password self-service is not implemented; an admin creates accounts with temporary passwords.
+- The frontend bundle includes Recharts in the main chunk; route-level code splitting is a
+  recommended improvement, not a defect.

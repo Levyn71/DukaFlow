@@ -1,0 +1,162 @@
+# DevOps and Deployment
+
+## Status first (no fabrication)
+
+| Area | State |
+| --- | --- |
+| Container images | Dockerfiles and Compose file written and reviewed. **Docker is not installed on the development machine, so no image has been built or started here.** |
+| CI pipeline | `.github/workflows/ci.yml` written to run lint/build/test plus image builds. Not executed (no GitHub remote configured). |
+| AWS | Nothing provisioned. No EC2 instance, S3 bucket, security group or Terraform state exists. |
+| Terraform | Not applied. `infrastructure/README.md` describes the intended modules; no `.tf` resources are claimed as live. |
+| Monitoring | Not deployed. Prometheus/Grafana are a documented next step, not a current capability. |
+
+Everything below is the intended path, written so it can be executed deliberately and verified at
+each step.
+
+## Container topology
+
+```
+frontend (nginx:alpine)  :80   ── published as ${FRONTEND_PORT:-8080}
+  ├─ serves the built SPA
+  └─ proxies /api/ → backend:5050
+
+backend (node:24-alpine, non-root)  :5050   ── internal only
+  └─ connects to db:5432 with the app role
+
+migrate (one-off, build stage)  ── prisma migrate deploy, exits 0
+
+db (postgres:19-alpine)  :5432   ── internal only, volume `db-data`
+```
+
+Why this shape:
+
+- **Only the frontend is published.** PostgreSQL and the API are reachable only inside the Compose
+  network, so the database is never exposed to the host or the internet.
+- **Migrations are a separate one-off service** (`migrate`), not baked into API startup. The API
+  image ships without Prisma CLI/dev tooling, and ordering is explicit:
+  `db healthy → migrate completed → backend healthy → frontend`.
+- **Health checks everywhere.** `pg_isready`, the API's `/api/health` (which probes the database),
+  and an Nginx HTTP check. Compose uses `service_healthy` / `service_completed_successfully`
+  conditions instead of sleeps.
+- **Runtime user is `node`**, not root; Nginx runs with its own unprivileged worker processes.
+
+## Docker commands
+
+```powershell
+Copy-Item .env.example .env      # set POSTGRES_PASSWORD, JWT_SECRET, SEED_* (never commit .env)
+
+docker compose build
+docker compose up -d
+docker compose ps
+docker compose logs -f migrate backend
+docker compose --profile seed run --rm seed   # optional demo data
+docker compose down            # keeps the volume; `down -v` deletes data
+```
+
+Verification once Docker is available:
+
+```powershell
+docker compose ps                                  # all healthy, migrate exited 0
+Invoke-RestMethod http://localhost:8080/api/health # database: up
+docker compose exec db psql -U dukaflow -d dukaflow -c '\dt'
+```
+
+Rebuild after code changes: `docker compose up -d --build backend frontend`.
+
+## Environment variables (Compose)
+
+| Variable | Purpose |
+| --- | --- |
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | Database bootstrap inside the container |
+| `JWT_SECRET` | ≥32 characters; generated locally, stored only in `.env` |
+| `FRONTEND_URL` | Allowed browser origin for CORS/origin checks (e.g. `https://dukaflow.example.com`) |
+| `COOKIE_SECURE` | `true` when served over HTTPS |
+| `FRONTEND_PORT` | Host port for Nginx (default 8080) |
+| `SEED_*` | Demo accounts for the optional seed profile |
+
+Compose fails fast if `POSTGRES_PASSWORD` or `JWT_SECRET` is missing (`:?` interpolation), which is
+preferable to silently starting with defaults.
+
+## AWS deployment outline (not executed)
+
+Target: a single EC2 instance running Docker Compose, PostgreSQL on a volume (or RDS when budget
+allows), the SPA served by Nginx, and HTTPS terminated in front of the instance.
+
+1. **Network** — VPC with a public subnet for the instance/ALB; security group allowing 80/443 from
+   the internet and 22 only from an administrator IP. No inbound 5432/5050.
+2. **Compute** — Ubuntu 24.04 LTS EC2 instance (t3.small is sufficient for the MVP), Docker Engine
+   and Compose plugin, application cloned to `/opt/dukaflow`, `.env` written by the deploy step.
+3. **Database** — either the Postgres container with an EBS-backed volume (simplest) or RDS
+   PostgreSQL 19 with automated backups and a restricted security group. The app only needs
+   `DATABASE_URL`.
+4. **TLS** — Caddy or Nginx + Certbot on the instance, or an ALB with ACM. Set `COOKIE_SECURE=true`
+   and `FRONTEND_URL` to the HTTPS origin.
+5. **Images** — push to Amazon ECR from GitHub Actions (`aws-actions/amazon-ecr-login`), then deploy
+   by pulling on the instance (`docker compose pull && docker compose up -d`). Keep migrations in
+   the one-off `migrate` service so the API never races the schema.
+6. **S3** — optional; the MVP stores only image URLs. A private bucket plus CloudFront would replace
+   the current `imageUrl` text field if uploads become a requirement.
+7. **Backups** — nightly `pg_dump` to S3 with a lifecycle policy, plus EBS snapshots. Restore must be
+   rehearsed, not assumed.
+
+## Terraform roadmap
+
+`infrastructure/` intentionally contains documentation only. The suggested layout once the project is
+authorised to provision resources:
+
+```
+infrastructure/
+├── modules/{network,compute,storage}/
+├── envs/dev/
+└── envs/prod/
+```
+
+Rules for that work: remote state in S3 with DynamoDB locking, `terraform plan` reviewed before
+`apply`, no credentials in `.tf`/`.tfvars`, and no `apply` without explicit approval. Creating paid
+resources is out of scope for this repository as delivered.
+
+## GitHub Actions
+
+`.github/workflows/ci.yml` currently:
+
+1. starts `postgres:19` as a service container with a health check;
+2. installs backend dependencies, generates the Prisma client, lints, builds, and runs Vitest
+   against `dukaflow_test`;
+3. installs frontend dependencies, lints and builds;
+4. builds both Docker images (no push).
+
+A follow-up deploy job would need repository secrets (prefer AWS OIDC over static keys), an ECR
+repository, and an EC2 host accessible via SSM. None is configured.
+
+## Observability
+
+Current: structured JSON logs (Pino) with redaction, `GET /api/health` for liveness plus a database
+probe, Docker health checks, Nginx access logs.
+
+Planned, in order of value:
+
+1. `prom-client` metrics endpoint (`/metrics`, internal only) with HTTP duration histograms, request
+   counts and a stock-operations counter.
+2. Prometheus scraping the API container (plus node_exporter/cAdvisor on the host).
+3. Grafana dashboards for request rate/latency/errors, database health, and business signals
+   (stock-outs per hour, low-stock count).
+4. Alert rules for health-check failures and 5xx rate.
+
+None of this is deployed; any screenshot claiming otherwise would be fabricated.
+
+## Security checklist before a public deployment
+
+- [ ] `COOKIE_SECURE=true` and HTTPS only.
+- [ ] `FRONTEND_URL` set to the real origin (CORS + CSRF origin check).
+- [ ] Unique `JWT_SECRET` and database password per environment.
+- [ ] PostgreSQL not reachable from the internet; the app role is not a superuser.
+- [ ] Backups scheduled and a restore tested.
+- [ ] Rate limits reviewed for expected traffic (the login limiter is per IP).
+- [ ] Logs aggregated with retention; no secrets in logs.
+- [ ] Dependency updates (`npm audit`, Dependabot/Renovate) on a schedule.
+
+## Rollback strategy
+
+Images are tagged per deploy; rollback is `docker compose up -d` with the previous tag. Migrations
+are forward-only in this project: prefer additive changes (new nullable columns, backfill, then
+tighten) so the previous application version keeps working during a rollback window.
