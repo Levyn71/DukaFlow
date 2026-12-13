@@ -1,0 +1,24 @@
+{
+  "name": "dukaflow",
+  "version": "0.1.0",
+  "private": true,
+  "description": "DukaFlow - inventory and stock management for small and medium businesses",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "setup": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup-env.ps1",
+    "db:setup": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup-db.ps1",
+    "db:local": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/dev-db-local.ps1 status",
+    "db:local:init": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/dev-db-local.ps1 init",
+    "db:migrate": "npm --prefix backend run db:migrate",
+    "db:seed": "npm --prefix backend run db:seed",
+    "db:studio": "npm --prefix backend run db:studio",
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "build": "npm --prefix backend run build && npm --prefix frontend run build",
+    "test": "npm --prefix backend test",
+    "lint": "npm --prefix backend run lint && npm --prefix frontend run lint",
+    "format": "npm --prefix backend run format && npm --prefix frontend run format"
+  }
+}

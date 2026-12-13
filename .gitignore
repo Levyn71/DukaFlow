@@ -1,0 +1,31 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# Environment files and local secrets (never committed)
+.env
+.env.*
+!.env.example
+!.env.*.example
+.secrets/
+
+# Project-local database data / runtime files
+.devdata/
+*.log
+
+# Prisma generated client (recreated by `prisma generate`)
+backend/src/generated/
+
+# Editor / OS noise
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Vite
+frontend/.vite/
