@@ -1,0 +1,91 @@
+name: dukaflow
+
+# PostgreSQL is never published to the host: only the backend can reach it.
+# The browser reaches the app through the frontend (Nginx), which proxies /api.
+
+x-backend-env: &backend-env
+  NODE_ENV: production
+  DATABASE_URL: postgresql://${POSTGRES_USER:-dukaflow}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-dukaflow}?schema=public
+  JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+  JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-8h}
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+
+services:
+  db:
+    image: postgres:19-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-dukaflow}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-dukaflow}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # One-off migration runner. Exits 0 when the schema is up to date; the API
+  # only starts after that.
+  migrate:
+    build:
+      context: ./backend
+      target: migrate
+    environment: *backend-env
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: 'no'
+
+  backend:
+    build:
+      context: ./backend
+      target: runtime
+    environment:
+      <<: *backend-env
+      PORT: 5050
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:8080}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:5050/api/health >/dev/null || exit 1']
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+    ports:
+      - '${FRONTEND_PORT:-8080}:80'
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Optional demo data: `docker compose --profile seed run --rm seed`
+  seed:
+    build:
+      context: ./backend
+      target: build
+    command: ['npx', 'tsx', 'prisma/seed.ts']
+    environment:
+      <<: *backend-env
+      SEED_ADMIN_NAME: ${SEED_ADMIN_NAME:-DukaFlow Administrator}
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@dukaflow.local}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD}
+      SEED_STAFF_NAME: ${SEED_STAFF_NAME:-DukaFlow Staff}
+      SEED_STAFF_EMAIL: ${SEED_STAFF_EMAIL:-staff@dukaflow.local}
+      SEED_STAFF_PASSWORD: ${SEED_STAFF_PASSWORD}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    profiles: ['seed']
+
+volumes:
+  db-data:
