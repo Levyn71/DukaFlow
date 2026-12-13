@@ -10,6 +10,10 @@ RUN npm ci
 COPY prisma ./prisma
 COPY prisma.config.ts tsconfig.json ./
 COPY src ./src
+
+# Prisma's config resolves DATABASE_URL when it loads; generate never connects.
+ARG DATABASE_URL=postgresql://build:build@localhost:5432/build?schema=public
+ENV DATABASE_URL=$DATABASE_URL
 RUN npx prisma generate && npm run build
 
 # ---- Migration stage: runs `prisma migrate deploy` as a one-off service ----
