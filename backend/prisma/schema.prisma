@@ -1,0 +1,110 @@
+// DukaFlow — Prisma schema (PostgreSQL 19)
+//
+// Conventions:
+//  - ids: UUID v7 (time-sortable, index-friendly)
+//  - money: Decimal(12,2) — never Float
+//  - timestamps: timestamptz (UTC)
+//  - soft delete: isArchived on products, isActive on users (history must survive)
+//  - snake_case table/column names, camelCase Prisma fields
+//
+// StockMovement rows are immutable by design: no update/delete endpoints exist.
+// Database-level CHECK constraints are added in a dedicated migration because
+// Prisma does not model CHECK constraints.
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+  runtime             = "nodejs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  ADMIN
+  STAFF
+}
+
+enum MovementType {
+  STOCK_IN
+  STOCK_OUT
+  ADJUSTMENT
+}
+
+model User {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  name         String
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  role         Role     @default(STAFF)
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  movements StockMovement[]
+
+  @@index([role])
+  @@map("users")
+}
+
+model Category {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  name        String   @unique
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  products Product[]
+
+  @@map("categories")
+}
+
+model Product {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  name          String
+  sku           String   @unique
+  description   String?
+  categoryId    String   @map("category_id") @db.Uuid
+  purchasePrice Decimal  @map("purchase_price") @db.Decimal(12, 2)
+  sellingPrice  Decimal  @map("selling_price") @db.Decimal(12, 2)
+  quantity      Int      @default(0)
+  reorderLevel  Int      @default(0) @map("reorder_level")
+  unit          String   @default("pcs")
+  imageUrl      String?  @map("image_url")
+  isArchived    Boolean  @default(false) @map("is_archived")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  category  Category        @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  movements StockMovement[]
+
+  @@index([categoryId])
+  @@index([name])
+  @@index([isArchived, quantity])
+  @@map("products")
+}
+
+model StockMovement {
+  id              String       @id @default(uuid(7)) @db.Uuid
+  productId       String       @map("product_id") @db.Uuid
+  userId          String       @map("user_id") @db.Uuid
+  movementType    MovementType @map("movement_type")
+  quantity        Int
+  previousQuantity Int         @map("previous_quantity")
+  newQuantity     Int          @map("new_quantity")
+  referenceNumber String?      @map("reference_number")
+  notes           String?
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([productId, createdAt(sort: Desc)])
+  @@index([createdAt(sort: Desc)])
+  @@index([movementType])
+  @@index([userId])
+  @@map("stock_movements")
+}
