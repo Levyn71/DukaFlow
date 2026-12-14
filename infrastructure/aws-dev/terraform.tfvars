@@ -1,6 +1,6 @@
 # Non-secret deployment values. Credentials come from the AWS CLI profile.
 
-region        = "af-south-1"
+region        = "eu-north-1"
 instance_type = "t3.micro"
 
 # Update this if your public IP changes (mobile connections rotate).

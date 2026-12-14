@@ -11,6 +11,15 @@ resource "aws_security_group" "web" {
     cidr_blocks = [var.ssh_cidr]
   }
 
+  # Some ISPs block outbound 22; 443 keeps SSH reachable without opening it publicly.
+  ingress {
+    description = "SSH over 443 from admin IP"
+    from_port   = 443
+    to_port     = 443
+    protocol    = "tcp"
+    cidr_blocks = [var.ssh_cidr]
+  }
+
   ingress {
     description = "HTTP"
     from_port   = 80

@@ -21,6 +21,8 @@ write_files:
     owner: root:root
     permissions: '0644'
     content: |
+      Port 22
+      Port 443
       PasswordAuthentication no
       KbdInteractiveAuthentication no
       PermitRootLogin no
@@ -38,9 +40,13 @@ runcmd:
   - ufw default deny incoming
   - ufw default allow outgoing
   - ufw allow 22/tcp
+  - ufw allow 443/tcp
   - ufw allow 80/tcp
   - ufw --force enable
-  - systemctl reload ssh
+  # Ubuntu 24.04 defaults to socket activation, which ignores extra Port directives.
+  - systemctl disable --now ssh.socket
+  - systemctl enable ssh.service
+  - systemctl restart ssh.service
   - systemctl enable --now fail2ban
   - dpkg-reconfigure -f noninteractive unattended-upgrades
   - echo "dukaflow cloud-init complete $(date -u +%FT%TZ)" > /var/log/dukaflow-init.status

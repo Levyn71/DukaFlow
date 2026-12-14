@@ -24,6 +24,7 @@ resource "aws_instance" "vm" {
   subnet_id                   = aws_subnet.public.id
   vpc_security_group_ids      = [aws_security_group.web.id]
   key_name                    = aws_key_pair.vm.key_name
+  iam_instance_profile        = aws_iam_instance_profile.vm.name
   associate_public_ip_address = true
 
   user_data = templatefile("${path.module}/cloud-init.yaml.tpl", {
