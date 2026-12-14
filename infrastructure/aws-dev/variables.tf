@@ -16,14 +16,14 @@ variable "instance_type" {
   default     = "t3.micro"
 }
 
-variable "ssh_cidr" {
-  description = "CIDR allowed to reach SSH (your public IP, or the carrier NAT range if it rotates)."
-  type        = string
-  default     = "197.156.190.0/24"
+variable "ssh_cidrs" {
+  description = "CIDRs allowed to reach SSH on ports 22 and 443. Empty disables SSH ingress (SSM only)."
+  type        = list(string)
+  default     = []
 
   validation {
-    condition     = can(cidrhost(var.ssh_cidr, 0))
-    error_message = "ssh_cidr must be a valid CIDR block, e.g. 203.0.113.10/32."
+    condition     = alltrue([for c in var.ssh_cidrs : can(cidrhost(c, 0))])
+    error_message = "Each entry must be a valid CIDR block, e.g. 203.0.113.10/32."
   }
 }
 

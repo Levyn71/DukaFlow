@@ -3,21 +3,34 @@ resource "aws_security_group" "web" {
   description = "SSH from the admin CIDR only, HTTP from anywhere"
   vpc_id      = aws_vpc.main.id
 
-  ingress {
-    description = "SSH from admin IP"
-    from_port   = 22
-    to_port     = 22
-    protocol    = "tcp"
-    cidr_blocks = [var.ssh_cidr]
+  # The description is immutable in AWS; recreate rather than fail if it ever changes.
+  lifecycle {
+    create_before_destroy = true
   }
 
-  # Some ISPs block outbound 22; 443 keeps SSH reachable without opening it publicly.
-  ingress {
-    description = "SSH over 443 from admin IP"
-    from_port   = 443
-    to_port     = 443
-    protocol    = "tcp"
-    cidr_blocks = [var.ssh_cidr]
+  # Port 22 for networks that allow it; 443 for carriers that block outbound 22.
+  dynamic "ingress" {
+    for_each = toset(var.ssh_cidrs)
+
+    content {
+      description = "SSH from ${ingress.value}"
+      from_port   = 22
+      to_port     = 22
+      protocol    = "tcp"
+      cidr_blocks = [ingress.value]
+    }
+  }
+
+  dynamic "ingress" {
+    for_each = toset(var.ssh_cidrs)
+
+    content {
+      description = "SSH over 443 from ${ingress.value}"
+      from_port   = 443
+      to_port     = 443
+      protocol    = "tcp"
+      cidr_blocks = [ingress.value]
+    }
   }
 
   ingress {
