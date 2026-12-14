@@ -171,6 +171,18 @@ stack above.
 
 `terraform destroy` in `infrastructure/aws-dev` removes the instance and releases the IP.
 
+## Cloud storage (assessment task)
+
+A private, versioned S3 bucket plus an S3 gateway VPC endpoint:
+
+| Item | Value |
+| --- | --- |
+| Bucket | `dukaflow-assets-792065180212-eu-north-1` |
+| Access | private (public access blocked, ACLs disabled, TLS-only policy); reads via IAM or a 300 s presigned URL |
+| Encryption | SSE-S3 AES256, bucket key enabled |
+| Features | versioning, lifecycle (abort 7 d / expire noncurrent 30 d), gateway endpoint `vpce-0de3187c6fae77cb3` |
+| Demo | `npm run infra:s3-demo` — uploads, reads metadata, presigns, proves anonymous 403, shows versions, downloads |
+
 ---
 
 ## Project status

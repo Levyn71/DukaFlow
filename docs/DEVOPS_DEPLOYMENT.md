@@ -185,6 +185,52 @@ Invoke-WebRequest http://51.21.136.85 -UseBasicParsing | Select-Object StatusCod
 cd infrastructure/aws-dev; terraform destroy
 ```
 
+## Cloud storage and networking (task 4) — deployed and verified 2026-12-14
+
+| Requirement | Implementation | Evidence observed |
+| --- | --- | --- |
+| Storage created | `s3://dukaflow-assets-792065180212-eu-north-1` (`eu-north-1`), provisioned by `infrastructure/aws-dev/s3.tf` | `terraform apply` → 8 added (bucket + 6 config resources + endpoint) |
+| File upload | `aws s3api put-object` with `ContentType` and custom metadata `sha256` | `PASS put-object`, `size=89`, `version=v8pMHX…`, metadata round-trips |
+| Access permissions | All four Block Public Access flags, `BucketOwnerEnforced` (ACLs disabled), TLS-only bucket policy, IAM managed policy scoped to this bucket | `get-public-access-block` → all `true`; `get-bucket-policy` → `DenyInsecureTransport`; anonymous GET → **403**; presigned GET (300 s) → 200 with matching checksum |
+| Retrieval via CLI | `aws s3 cp s3://… demo/sample.txt` and `aws s3 presign` | `PASS aws s3 cp download matches the latest content`; `PASS presigned download matches the source checksum` |
+| Encryption | SSE-S3 `AES256`, bucket key enabled, SSE-C blocked | `head-object` → `sse=AES256`; `get-bucket-encryption` → `BucketKeyEnabled: true` |
+| Versioning | Enabled; overwrite produces a new version | `versions=3` after two demo runs (`list-object-versions`) |
+| Lifecycle | Abort incomplete multipart after 7 days, expire noncurrent versions after 30 | `get-bucket-lifecycle-configuration` shows both rules `Enabled` |
+| Networking | S3 **gateway** VPC endpoint (`vpce-0de3187c6fae77cb3`) on the public route table, policy limited to this bucket | `state=available`, `rt=[rtb-0ff58eabcec0165ec]` |
+
+```powershell
+npm run infra:s3-demo        # upload → head → presign → anonymous 403 → versions → CLI download
+npm run infra:s3-demo -- -Key demo/other.txt
+```
+
+Full observed run:
+
+```text
+== Upload to s3://dukaflow-assets-792065180212-eu-north-1/demo/sample.txt
+  PASS put-object returned exit 0
+== Object metadata (encryption + custom metadata)
+  size=89 type=text/plain; charset=utf-8 sse=AES256 version=v8pMHXsROUV10N6JMEpxBYWjBSpDc6gd
+  PASS object is encrypted with AES256
+  PASS custom sha256 metadata round-trips
+== Presigned GET (300 s)
+  PASS presigned download matches the source checksum
+== Anonymous GET (must be denied)
+  status=403
+  PASS anonymous access is refused with 403
+== Versioning after overwrite
+  versions=3
+  PASS overwrite created a second version
+== Download with the CLI
+  PASS aws s3 cp download matches the latest content
+All storage checks passed.
+```
+
+Notes:
+
+- Access is **never public**: objects are read through IAM or a time-limited presigned URL. Anonymous access returning 403 is the intended result, not a failure.
+- The endpoint policy allows only this bucket, so the instance cannot reach other S3 buckets through the gateway endpoint.
+- Cost: a few KB of storage plus a handful of requests — well under $0.01/month; the gateway endpoint itself is free.
+
 ## AWS deployment outline for the application (not executed)
 
 Target: a single EC2 instance running Docker Compose, PostgreSQL on a volume (or RDS when budget

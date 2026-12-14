@@ -112,7 +112,15 @@ Last updated: 2026-12-14
 - [x] Scoped IAM user `dukaflow-deployer` + `deployer-policy.json`, keys stored in the `[dukaflow]`
       profile (never printed); `terraform plan` with that profile → **No changes**
 
-## Phase 7 — Documentation
+## Phase 7 — Cloud storage and networking (task 4)
+
+- [x] Private, versioned S3 bucket `dukaflow-assets-792065180212-eu-north-1` (SSE-S3, TLS-only policy)
+- [x] Block Public Access 4/4, `BucketOwnerEnforced`, lifecycle rules (abort 7 d, noncurrent 30 d)
+- [x] S3 gateway VPC endpoint `vpce-0de3187c6fae77cb3` on the public route table, scoped to the bucket
+- [x] IAM moved from inline policy to managed `dukaflow-deploy` (inline exceeded the 2 KB limit)
+- [x] `npm run infra:s3-demo` — upload, metadata, presign, anonymous 403, versions, CLI download: all PASS
+
+## Phase 8 — Documentation
 
 - [x] README, PROJECT_OVERVIEW, ARCHITECTURE, DATABASE_DESIGN, API_DOCUMENTATION, SETUP_GUIDE,
       TESTING, DEVOPS_DEPLOYMENT, infrastructure/README
@@ -150,6 +158,10 @@ Last updated: 2026-12-14
 | `npm run infra:aws-profile` | User `dukaflow-deployer`, policy attached, profile `[dukaflow]` written |
 | `aws sts get-caller-identity --profile dukaflow` | `arn:aws:iam::792065180212:user/dukaflow-deployer` |
 | `terraform plan` (`AWS_PROFILE=dukaflow`) | `No changes. Your infrastructure matches the configuration.` |
+| `terraform apply` (S3 + endpoint) | `8 added` — bucket, 6 config resources, gateway endpoint |
+| `npm run infra:s3-demo` | 6 PASS: upload, AES256, metadata, presign checksum, anonymous 403, CLI download |
+| `get-public-access-block` / `get-bucket-encryption` | 4× `true`; `AES256`, `BucketKeyEnabled: true` |
+| `get-bucket-versioning` / `list-object-versions` | `Enabled`; 3 versions after overwrites |
 | PowerShell AST parse of both scripts | No syntax errors |
 
 ## Known constraints

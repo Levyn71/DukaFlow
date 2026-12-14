@@ -73,6 +73,22 @@ Environment credentials win over `--profile`, so clear them first. `aws login` (
 only needed to bootstrap the user or as break-glass.
 
 
+## Storage and networking
+
+| Item | Value |
+| --- | --- |
+| Bucket | `dukaflow-assets-792065180212-eu-north-1` (`s3.tf`) |
+| Access | private: Block Public Access (4/4), `BucketOwnerEnforced`, TLS-only bucket policy |
+| Encryption | SSE-S3 `AES256`, bucket key enabled |
+| Versioning / lifecycle | enabled; abort incomplete multipart 7 d, expire noncurrent versions 30 d |
+| VPC endpoint | `vpce-0de3187c6fae77cb3` — S3 gateway on `rtb-0ff58eabcec0165ec`, policy limited to the bucket |
+| Demo | `npm run infra:s3-demo` (upload → head → presign → anonymous 403 → versions → CLI download) |
+
+```powershell
+aws s3 ls s3://dukaflow-assets-792065180212-eu-north-1/demo/ --profile dukaflow
+aws s3 presign s3://dukaflow-assets-792065180212-eu-north-1/demo/sample.txt --expires-in 300 --profile dukaflow
+```
+
 ## Not built
 
 No ECR, RDS, S3, ALB, DNS, Prometheus or Grafana resources exist. `docs/DEVOPS_DEPLOYMENT.md`
