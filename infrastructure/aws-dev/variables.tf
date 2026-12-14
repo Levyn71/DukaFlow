@@ -17,9 +17,9 @@ variable "instance_type" {
 }
 
 variable "ssh_cidr" {
-  description = "CIDR allowed to reach SSH (your public IP as /32)."
+  description = "CIDR allowed to reach SSH (your public IP, or the carrier NAT range if it rotates)."
   type        = string
-  default     = "102.214.252.254/32"
+  default     = "197.156.190.0/24"
 
   validation {
     condition     = can(cidrhost(var.ssh_cidr, 0))
