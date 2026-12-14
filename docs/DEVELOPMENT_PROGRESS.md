@@ -152,6 +152,9 @@ Last updated: 2026-12-14
   production deployment; AWS CLI credentials came from `aws login` (root console session), so switch
   to IAM Identity Center before repeatable use. Run `terraform destroy` in `infrastructure/aws-dev`
   to stop the charges.
+- **Rotating admin IP:** the carrier changed the public address mid-session, so `ssh_cidr` is set to
+  the carrier NAT range. Update it and re-apply when on a stable network, otherwise SSH (22/443)
+  will be blocked while HTTP keeps working.
 - Password self-service is not implemented; an admin creates accounts with temporary passwords.
 - The frontend bundle includes Recharts in the main chunk; route-level code splitting is a
   recommended improvement, not a defect.

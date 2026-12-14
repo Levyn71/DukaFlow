@@ -12,7 +12,7 @@ Docker Compose locally.
 | Region / AZ | `eu-north-1` / `eu-north-1a` |
 | Instance | `i-0bb1a9a6c1da0bc32` — `t3.micro`, Ubuntu 24.04.5 LTS (`ami-0c493332ee719c860`) |
 | Elastic IP | `51.21.136.85` (`eipalloc-0340f8239da6fe5ce`) |
-| Security group | `sg-04ac153791594ae70` — 22 + 443 from the admin `/32`, 80 from `0.0.0.0/0` |
+| Security group | `sg-04ac153791594ae70` — 22 + 443 from the admin CIDR (`197.156.190.0/24` carrier NAT), 80 from `0.0.0.0/0` |
 | Access | `ssh -p 443 -i ~/.ssh/dukaflow-vm ubuntu@51.21.136.85` |
 | Landing page | <http://51.21.136.85> |
 | Instance profile | `dukaflow-vm-profile` (SSM core) for keyless command execution |

@@ -119,7 +119,7 @@ server. It hosts a branding page, **not** the DukaFlow application.
 | --- | --- | --- |
 | Linux VM | Ubuntu 24.04.5 LTS, `t3.micro`, `eu-north-1a` | `uname -a` → `Linux ip-10-20-1-45 7.0.0-1021-aws … x86_64` |
 | SSH access | ed25519 key `~/.ssh/dukaflow-vm`, password auth disabled, root login disabled | `ssh -p 443 … ubuntu@51.21.136.85 "whoami"` → `ubuntu`, exit 0 |
-| Security group | `sg-04ac153791594ae70`: 22 and 443 from the admin `/32`, 80 from `0.0.0.0/0`, egress open | `describe-security-groups` output |
+| Security group | `sg-04ac153791594ae70`: 22 and 443 from the admin CIDR (currently the carrier NAT range `197.156.190.0/24`), 80 from `0.0.0.0/0`, egress open | `describe-security-groups` output |
 | Firewall | UFW active, default deny inbound, allow 22/80/443; fail2ban `sshd` jail enabled | `ufw status verbose`, `fail2ban-client status sshd` |
 | cloud-init | `cloud-init.yaml.tpl` installs nginx/ufw/fail2ban/unattended-upgrades, writes the page, hardens SSH | `cloud-init status --long` → `done`, `errors: []`, marker `dukaflow cloud-init complete 2026-12-14T14:17:34Z` |
 | Static IP | Elastic IP `51.21.136.85` (`eipalloc-0340f8239da6fe5ce`) associated with the instance | `describe-addresses` shows instance `i-0bb1a9a6c1da0bc32` |
@@ -132,7 +132,11 @@ Two findings worth recording:
    443, and the security group allows 443 from the admin CIDR only. On Ubuntu 24.04 the default
    socket activation ignores extra `Port` directives, so cloud-init disables `ssh.socket` and
    enables `ssh.service`.
-2. **Credentials from `aws login` are session-scoped.** Terraform cannot use the CLI's
+2. **The admin IP rotates.** The carrier reassigned the address mid-session
+   (`102.214.252.254` → `197.156.190.x`), which silently broke SSH while HTTP kept working. The rule
+   therefore uses the carrier NAT range; on a stable connection set `ssh_cidr` to a single `/32` in
+   `terraform.tfvars` and re-apply.
+3. **Credentials from `aws login` are session-scoped.** Terraform cannot use the CLI's
    `credential_process` on this Windows setup, so the deployment exports
    `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`/`AWS_SESSION_TOKEN` for the run. For repeatable use,
    configure an IAM Identity Center profile (`aws configure sso`) or an IAM role instead of root
