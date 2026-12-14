@@ -106,6 +106,9 @@ Last updated: 2026-12-14
 - [x] UFW active (deny inbound, allow 22/80/443) and fail2ban `sshd` jail running
 - [x] `cloud-init status --long` → `done`, `errors: []`
 - [x] SSM agent `Online` (keyless fallback via `aws ssm send-command`)
+- [x] Multi-CIDR allow-list (`ssh_cidrs`) rendered as dynamic rules for ports 22 and 443
+- [x] `npm run infra:ssh-cidr` verified (`-Show` lists rules, dry run detects an already-allowed IP)
+- [x] `aws ssm send-command` returned `Success` (`port 22`, `port 443`, nginx `active`)
 
 ## Phase 7 — Documentation
 
@@ -139,6 +142,9 @@ Last updated: 2026-12-14
 | `terraform apply` (aws-dev) | 13 resources; instance `i-0bb1a9a6c1da0bc32`, EIP `51.21.136.85` |
 | `ssh -p 443 … ubuntu@51.21.136.85` | `whoami` → `ubuntu`, exit 0; sshd listening on 22 and 443 |
 | `GET http://51.21.136.85` | `200`, 5239 bytes, title `DukaFlow — Deployed on AWS` |
+| `npm run infra:ssh-cidr -- -Show` | Lists `ssh_cidrs` plus live rules for 22 and 443 |
+| `npm run infra:ssh-cidr -- -DryRun` | Detects the IP is already covered; no tfvars change |
+| `aws ssm send-command` (RunShellScript) | `Success`; `port 22`, `port 443`, UFW 22/443/80, nginx `active` |
 | PowerShell AST parse of both scripts | No syntax errors |
 
 ## Known constraints
@@ -152,9 +158,9 @@ Last updated: 2026-12-14
   production deployment; AWS CLI credentials came from `aws login` (root console session), so switch
   to IAM Identity Center before repeatable use. Run `terraform destroy` in `infrastructure/aws-dev`
   to stop the charges.
-- **Rotating admin IP:** the carrier changed the public address mid-session, so `ssh_cidr` is set to
-  the carrier NAT range. Update it and re-apply when on a stable network, otherwise SSH (22/443)
-  will be blocked while HTTP keeps working.
+- **Rotating admin IP:** the carrier changed the public address several times in one session. The
+  allow-list accepts multiple CIDRs and `npm run infra:ssh-cidr` refreshes it with the current IP;
+  without that, SSH (22/443) is blocked while HTTP keeps working.
 - Password self-service is not implemented; an admin creates accounts with temporary passwords.
 - The frontend bundle includes Recharts in the main chunk; route-level code splitting is a
   recommended improvement, not a defect.

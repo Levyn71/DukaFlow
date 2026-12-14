@@ -12,13 +12,21 @@ Docker Compose locally.
 | Region / AZ | `eu-north-1` / `eu-north-1a` |
 | Instance | `i-0bb1a9a6c1da0bc32` — `t3.micro`, Ubuntu 24.04.5 LTS (`ami-0c493332ee719c860`) |
 | Elastic IP | `51.21.136.85` (`eipalloc-0340f8239da6fe5ce`) |
-| Security group | `sg-04ac153791594ae70` — 22 + 443 from the admin CIDR (`197.156.190.0/24` carrier NAT), 80 from `0.0.0.0/0` |
-| Access | `ssh -p 443 -i ~/.ssh/dukaflow-vm ubuntu@51.21.136.85` |
+| Security group | `sg-04ac153791594ae70` — 22 + 443 from every `ssh_cidrs` entry (`197.156.190.0/24` carrier NAT), 80 from `0.0.0.0/0` |
+| Access | `ssh -p 443 -i ~/.ssh/dukaflow-vm ubuntu@51.21.136.85` (or `-p 22` on networks that allow it) |
+| Keyless shell | `aws ssm start-session --target i-0bb1a9a6c1da0bc32` |
 | Landing page | <http://51.21.136.85> |
 | Instance profile | `dukaflow-vm-profile` (SSM core) for keyless command execution |
 
 Why SSH also listens on 443: this network blocks outbound TCP 22 (verified — `github.com:22`
-unreachable while `:443` works). Port 443 is restricted to the admin CIDR, so it is not public SSH.
+unreachable while `:443` works). Both ports are restricted to `ssh_cidrs`, so neither is public SSH.
+When the carrier rotates the address, refresh the allow-list in one step:
+
+```powershell
+npm run infra:ssh-cidr            # current IP -> ssh_cidrs, then apply the security group
+npm run infra:ssh-cidr -- -Show   # print the live rules
+npm run infra:ssh-cidr -- -Cidr 203.0.113.10/32   # allow a reviewer as well
+```
 
 ```powershell
 cd infrastructure/aws-dev

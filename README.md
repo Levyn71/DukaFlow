@@ -165,8 +165,9 @@ stack above.
 | --- | --- |
 | Instance | `i-0bb1a9a6c1da0bc32` — `t3.micro`, Ubuntu 24.04.5 LTS, `eu-north-1a` |
 | Elastic IP | `51.21.136.85` → <http://51.21.136.85> |
-| SSH | `ssh -p 443 -i ~/.ssh/dukaflow-vm ubuntu@51.21.136.85` (this ISP blocks outbound 22) |
+| SSH | `ssh -p 443 -i ~/.ssh/dukaflow-vm ubuntu@51.21.136.85` (this ISP blocks outbound 22; use `-p 22` elsewhere) |
 | Provisioning | Terraform in [`infrastructure/aws-dev`](infrastructure/aws-dev) + cloud-init |
+| Rotating IP | `npm run infra:ssh-cidr` refreshes the allow-list with your current public IP |
 
 `terraform destroy` in `infrastructure/aws-dev` removes the instance and releases the IP.
 

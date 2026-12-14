@@ -119,7 +119,7 @@ server. It hosts a branding page, **not** the DukaFlow application.
 | --- | --- | --- |
 | Linux VM | Ubuntu 24.04.5 LTS, `t3.micro`, `eu-north-1a` | `uname -a` → `Linux ip-10-20-1-45 7.0.0-1021-aws … x86_64` |
 | SSH access | ed25519 key `~/.ssh/dukaflow-vm`, password auth disabled, root login disabled | `ssh -p 443 … ubuntu@51.21.136.85 "whoami"` → `ubuntu`, exit 0 |
-| Security group | `sg-04ac153791594ae70`: 22 and 443 from the admin CIDR (currently the carrier NAT range `197.156.190.0/24`), 80 from `0.0.0.0/0`, egress open | `describe-security-groups` output |
+| Security group | `sg-04ac153791594ae70`: 22 and 443 from every entry in `ssh_cidrs` (currently the carrier NAT range `197.156.190.0/24`), 80 from `0.0.0.0/0`, egress open | `describe-security-groups` output |
 | Firewall | UFW active, default deny inbound, allow 22/80/443; fail2ban `sshd` jail enabled | `ufw status verbose`, `fail2ban-client status sshd` |
 | cloud-init | `cloud-init.yaml.tpl` installs nginx/ufw/fail2ban/unattended-upgrades, writes the page, hardens SSH | `cloud-init status --long` → `done`, `errors: []`, marker `dukaflow cloud-init complete 2026-12-14T14:17:34Z` |
 | Static IP | Elastic IP `51.21.136.85` (`eipalloc-0340f8239da6fe5ce`) associated with the instance | `describe-addresses` shows instance `i-0bb1a9a6c1da0bc32` |
@@ -132,18 +132,38 @@ Two findings worth recording:
    443, and the security group allows 443 from the admin CIDR only. On Ubuntu 24.04 the default
    socket activation ignores extra `Port` directives, so cloud-init disables `ssh.socket` and
    enables `ssh.service`.
-2. **The admin IP rotates.** The carrier reassigned the address mid-session
-   (`102.214.252.254` → `197.156.190.x`), which silently broke SSH while HTTP kept working. The rule
-   therefore uses the carrier NAT range; on a stable connection set `ssh_cidr` to a single `/32` in
-   `terraform.tfvars` and re-apply.
+2. **The admin IP rotates.** The carrier reassigned the address three times in one session
+   (`102.214.252.254` → `197.156.190.x`), which silently broke SSH while HTTP kept working.
+   `ssh_cidrs` is a list, so several networks can be allowed at once, and
+   `npm run infra:ssh-cidr` refreshes it: it detects the current IP, rewrites `terraform.tfvars`,
+   and applies only the security group (`terraform apply -target=aws_security_group.web`).
+   Use `-Cidr 203.0.113.10/32` to add a reviewer's address and `-Show` to inspect the live rules.
 3. **Credentials from `aws login` are session-scoped.** Terraform cannot use the CLI's
    `credential_process` on this Windows setup, so the deployment exports
    `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`/`AWS_SESSION_TOKEN` for the run. For repeatable use,
    configure an IAM Identity Center profile (`aws configure sso`) or an IAM role instead of root
    console credentials.
 
-An instance profile with `AmazonSSMManagedInstanceCore` is attached; the agent reports `Online`, so
-`aws ssm send-command` works as a keyless fallback when SSH is blocked.
+## Access matrix
+
+| Path | Command | Works from |
+| --- | --- | --- |
+| SSH, port 22 | `ssh -i ~/.ssh/dukaflow-vm ubuntu@51.21.136.85` | networks that allow outbound 22 |
+| SSH, port 443 | `ssh -p 443 -i ~/.ssh/dukaflow-vm ubuntu@51.21.136.85` | carriers that block 22 (this machine) |
+| SSM shell (no inbound port) | `aws ssm start-session --target i-0bb1a9a6c1da0bc32` | any network with HTTPS to AWS |
+| SSM one-off command | `aws ssm send-command --instance-ids i-0bb1a9a6c1da0bc32 --document-name AWS-RunShellScript --parameters 'commands=["uname -a"]'` | any network with HTTPS to AWS |
+
+`SessionManagerPlugin` is installed locally and the agent reports `Online`. Interactive
+`start-session` needs a real terminal (it hung when driven from a piped shell), so automated
+verification uses `send-command`, which returned `Success` with `port 22` / `port 443` and
+`systemctl is-active nginx` → `active`.
+
+If your address changes and SSH times out while HTTP still answers, run:
+
+```powershell
+npm run infra:ssh-cidr          # refresh with the current public IP
+npm run infra:ssh-cidr -- -Show # inspect the rules without changing anything
+```
 
 ```powershell
 # verify
