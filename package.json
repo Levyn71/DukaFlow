@@ -15,6 +15,7 @@
     "db:seed": "npm --prefix backend run db:seed",
     "db:studio": "npm --prefix backend run db:studio",
     "infra:ssh-cidr": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/refresh-ssh-cidr.ps1",
+    "infra:aws-profile": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup-aws-profile.ps1",
     "dev:backend": "npm --prefix backend run dev",
     "dev:frontend": "npm --prefix frontend run dev",
     "build": "npm --prefix backend run build && npm --prefix frontend run build",
