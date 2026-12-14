@@ -4,7 +4,7 @@
 
 | Area | State |
 | --- | --- |
-| Container images | Dockerfiles and Compose file written and reviewed. **Docker is not installed on the development machine, so no image has been built or started here.** |
+| Container images | **Verified 2026-12-13** — both images build and the full stack runs: `docker compose ps` shows db/backend/frontend healthy and migrate exited 0; SPA and `/api` work through Nginx. |
 | CI pipeline | `.github/workflows/ci.yml` written to run lint/build/test plus image builds. Not executed (no GitHub remote configured). |
 | AWS | Nothing provisioned. No EC2 instance, S3 bucket, security group or Terraform state exists. |
 | Terraform | Not applied. `infrastructure/README.md` describes the intended modules; no `.tf` resources are claimed as live. |
@@ -73,9 +73,26 @@ Expected: Nginx returns the SPA `index.html`; the API returns `"status":"ok","da
 exits with `Seed complete: 8 categories, 28 products, 61 movements, 2 users.` Then sign in at
 <http://localhost:8080> and confirm the dashboard KPIs.
 
-Not yet executed: Docker Desktop is not installed on the development machine. The build stage now
-supplies a build-time `DATABASE_URL` (Prisma resolves it at config load; `generate` never connects),
-removing the only known build blocker. Record real results here after the first build.
+Verified 2026-12-13 (Docker 29.10.1, Compose v5.8.1, linux/amd64):
+
+```text
+dukaflow-db-1        postgres:19-alpine  Up (healthy)
+dukaflow-migrate-1   dukaflow-migrate    Exited (0)
+dukaflow-backend-1   dukaflow-backend    Up (healthy)   5050/tcp (internal)
+dukaflow-frontend-1  dukaflow-frontend   Up (healthy)   0.0.0.0:8080->80/tcp
+
+frontend image 94.7 MB · backend 767 MB · migrate 1.22 GB
+inside frontend: wget http://127.0.0.1/ → index.html
+inside backend:  wget http://127.0.0.1:5050/api/health → {"status":"ok","database":"up"}
+host:            GET http://localhost:8080/ → 200 (DukaFlow SPA)
+host:            GET http://localhost:8080/api/health → status ok, database up
+seed:            8 categories, 28 products, 61 movements, 2 users
+login (via 8080): ADMIN; dashboard 28 products, 800 units, KES 144,125.00
+```
+
+PostgreSQL 18+ images store data under `/var/lib/postgresql/<major>/docker`, so the named volume
+must mount at `/var/lib/postgresql` (not `/var/lib/postgresql/data`). This was corrected after the
+first startup attempt.
 
 Rebuild after code changes: `docker compose up -d --build backend frontend`.
 

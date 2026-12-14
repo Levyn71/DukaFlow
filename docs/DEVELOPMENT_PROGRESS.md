@@ -16,7 +16,7 @@ Last updated: 2026-12-13
 | Node / npm | v25.2.1 / 11.12.0 |
 | Git | 2.53.0 (user configured) |
 | PostgreSQL | Shared PostgreSQL 19 service on `127.0.0.1:5433` — `dukaflow_dev` / `dukaflow_test`, role `dukaflow` (project-local 5440 fallback stopped) |
-| Docker | **Not installed** — container configuration can be authored but not executed here |
+| Docker | Docker Desktop 29.10.1, Compose v5.8.1 (linux/amd64) — images built and stack verified 2026-12-13 |
 | API port | 5050 (port 5000 is occupied by TunnelBear on this machine) |
 | Web port | 5173 |
 
@@ -91,7 +91,7 @@ Last updated: 2026-12-13
 - [x] Frontend Dockerfile (Vite build → Nginx with `/api` proxy and SPA fallback)
 - [x] `docker-compose.yml`: postgres (internal), one-off migrate, API health check, Nginx, seed profile
 - [x] GitHub Actions workflow (Postgres service, lint/build/test, image builds)
-- [ ] Docker build/run verification — **impossible here: Docker is not installed**
+- [x] Docker build/run verified: 3 images built, stack healthy, SPA + `/api` accessible on 8080
 
 ## Phase 6 — Documentation
 
@@ -117,6 +117,9 @@ Last updated: 2026-12-13
 | `npx vitest run` | 6 files, 40 tests passed (~34s) |
 | `GET /api/health` (5050) | `status=ok, database=up` |
 | Login + `/dashboard/overview` | ADMIN session; 28 products, 800 units, KES 144,125.00 |
+| `docker compose build --no-cache` | 3 images built (frontend 94.7 MB, backend 767 MB, migrate 1.22 GB) |
+| `docker compose up -d` | db/backend/frontend healthy, migrate exit 0 |
+| Frontend container + host checks | `index.html` served; `/api/health` ok via Nginx proxy; login ADMIN |
 | PowerShell AST parse of both scripts | No syntax errors |
 
 ## Known constraints
@@ -124,7 +127,8 @@ Last updated: 2026-12-13
 - **Database:** development and tests use the shared PostgreSQL 19 service on 5433
   (`dukaflow_dev` / `dukaflow_test`, role `dukaflow`). `npm run db:local:init` remains available as
   an isolated 5440 fallback if those credentials are ever unavailable.
-- Docker is not installed, so container configuration is authored and reviewed but unverified.
+- Containers verified on this machine; PostgreSQL 18+ images require the volume at
+  `/var/lib/postgresql` (documented in DEVOPS_DEPLOYMENT.md).
 - No cloud resources exist; Terraform is a documented roadmap only.
 - Password self-service is not implemented; an admin creates accounts with temporary passwords.
 - The frontend bundle includes Recharts in the main chunk; route-level code splitting is a
