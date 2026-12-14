@@ -29,3 +29,12 @@ Thumbs.db
 
 # Vite
 frontend/.vite/
+
+# Terraform working files and state (never commit state or plans)
+infrastructure/**/.terraform/
+infrastructure/**/*.tfstate
+infrastructure/**/*.tfstate.*
+infrastructure/**/tfplan
+infrastructure/**/.terraform.tfstate.lock.info
+infrastructure/**/crash.log
+infrastructure/**/*.log
