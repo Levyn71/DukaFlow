@@ -138,11 +138,22 @@ Two findings worth recording:
    `npm run infra:ssh-cidr` refreshes it: it detects the current IP, rewrites `terraform.tfvars`,
    and applies only the security group (`terraform apply -target=aws_security_group.web`).
    Use `-Cidr 203.0.113.10/32` to add a reviewer's address and `-Show` to inspect the live rules.
-3. **Credentials from `aws login` are session-scoped.** Terraform cannot use the CLI's
-   `credential_process` on this Windows setup, so the deployment exports
-   `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`/`AWS_SESSION_TOKEN` for the run. For repeatable use,
-   configure an IAM Identity Center profile (`aws configure sso`) or an IAM role instead of root
-   console credentials.
+3. **Credentials are scoped, not root.** `npm run infra:aws-profile` creates IAM user
+   `dukaflow-deployer`, attaches the inline policy in
+   `infrastructure/aws-dev/deployer-policy.json` (EC2/VPC/EIP, the instance role, SSM operations,
+   `sts:GetCallerIdentity`), writes the access key straight into the `[dukaflow]` profile and prints
+   only the key id prefix. Verified: `aws sts get-caller-identity --profile dukaflow` returns
+   `arn:aws:iam::792065180212:user/dukaflow-deployer`, and `terraform plan` with
+   `AWS_PROFILE=dukaflow` reports **No changes**.
+   Environment variables (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`) override
+   a profile, so the scripts clear them first; `aws login` stays the bootstrap path and break-glass
+   access. Use `-Rotate` to replace the key.
+
+```powershell
+npm run infra:aws-profile                       # create user, policy, profile (idempotent)
+aws sts get-caller-identity --profile dukaflow  # expect user/dukaflow-deployer
+npm run infra:aws-profile -- -Rotate            # new key, old key deactivated and deleted
+```
 
 ## Access matrix
 

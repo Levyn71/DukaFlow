@@ -55,7 +55,23 @@ aws-dev/
 ```
 
 State stays local (`terraform.tfstate`, git-ignored). Before any shared/production use, move state
-to S3 with DynamoDB locking, and use an OIDC-assumed role instead of console credentials.
+to S3 with DynamoDB locking.
+
+## Credentials
+
+`scripts/setup-aws-profile.ps1` creates IAM user `dukaflow-deployer`, attaches
+`deployer-policy.json` (EC2/VPC/EIP, the `dukaflow-*` instance role, SSM operations,
+`sts:GetCallerIdentity`), and stores the key in the `[dukaflow]` profile without printing it.
+
+```powershell
+npm run infra:aws-profile
+$env:AWS_PROFILE = 'dukaflow'; Remove-Item Env:\AWS_ACCESS_KEY_ID, Env:\AWS_SECRET_ACCESS_KEY, Env:\AWS_SESSION_TOKEN
+terraform plan     # verified: No changes
+```
+
+Environment credentials win over `--profile`, so clear them first. `aws login` (console session) is
+only needed to bootstrap the user or as break-glass.
+
 
 ## Not built
 

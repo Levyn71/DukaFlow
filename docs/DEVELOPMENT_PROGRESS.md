@@ -109,6 +109,8 @@ Last updated: 2026-12-14
 - [x] Multi-CIDR allow-list (`ssh_cidrs`) rendered as dynamic rules for ports 22 and 443
 - [x] `npm run infra:ssh-cidr` verified (`-Show` lists rules, dry run detects an already-allowed IP)
 - [x] `aws ssm send-command` returned `Success` (`port 22`, `port 443`, nginx `active`)
+- [x] Scoped IAM user `dukaflow-deployer` + `deployer-policy.json`, keys stored in the `[dukaflow]`
+      profile (never printed); `terraform plan` with that profile → **No changes**
 
 ## Phase 7 — Documentation
 
@@ -145,6 +147,9 @@ Last updated: 2026-12-14
 | `npm run infra:ssh-cidr -- -Show` | Lists `ssh_cidrs` plus live rules for 22 and 443 |
 | `npm run infra:ssh-cidr -- -DryRun` | Detects the IP is already covered; no tfvars change |
 | `aws ssm send-command` (RunShellScript) | `Success`; `port 22`, `port 443`, UFW 22/443/80, nginx `active` |
+| `npm run infra:aws-profile` | User `dukaflow-deployer`, policy attached, profile `[dukaflow]` written |
+| `aws sts get-caller-identity --profile dukaflow` | `arn:aws:iam::792065180212:user/dukaflow-deployer` |
+| `terraform plan` (`AWS_PROFILE=dukaflow`) | `No changes. Your infrastructure matches the configuration.` |
 | PowerShell AST parse of both scripts | No syntax errors |
 
 ## Known constraints
