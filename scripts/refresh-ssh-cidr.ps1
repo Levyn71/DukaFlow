@@ -154,24 +154,33 @@ if ($DryRun) {
   return
 }
 
-# aws login stores credentials in a session cache; export them for the terraform run.
-Remove-Item Env:\AWS_PROFILE -ErrorAction SilentlyContinue
-$creds = (& $aws configure export-credentials --format process --profile default | ConvertFrom-Json)
-if (-not $creds.AccessKeyId) { throw 'No AWS credentials. Run `aws login` first.' }
-
+# Prefer the scoped [dukaflow] profile; fall back to the `aws login` session cache.
 $saved = @{
   AWS_ACCESS_KEY_ID     = $env:AWS_ACCESS_KEY_ID
   AWS_SECRET_ACCESS_KEY = $env:AWS_SECRET_ACCESS_KEY
   AWS_SESSION_TOKEN     = $env:AWS_SESSION_TOKEN
+  AWS_PROFILE           = $env:AWS_PROFILE
 }
-$env:AWS_ACCESS_KEY_ID = $creds.AccessKeyId
-$env:AWS_SECRET_ACCESS_KEY = $creds.SecretAccessKey
-$env:AWS_SESSION_TOKEN = $creds.SessionToken
+
+Remove-Item Env:\AWS_ACCESS_KEY_ID, Env:\AWS_SECRET_ACCESS_KEY, Env:\AWS_SESSION_TOKEN, Env:\AWS_PROFILE -ErrorAction SilentlyContinue
+
+$profileKey = & $aws configure get aws_access_key_id --profile dukaflow 2>$null
+if ($profileKey) {
+  $env:AWS_PROFILE = 'dukaflow'
+  Write-Host 'Using AWS profile [dukaflow].' -ForegroundColor Cyan
+} else {
+  $creds = (& $aws configure export-credentials --format process --profile default | ConvertFrom-Json)
+  if (-not $creds.AccessKeyId) { throw 'No AWS credentials. Run `aws login` or `scripts/setup-aws-profile.ps1`.' }
+  $env:AWS_ACCESS_KEY_ID = $creds.AccessKeyId
+  $env:AWS_SECRET_ACCESS_KEY = $creds.SecretAccessKey
+  $env:AWS_SESSION_TOKEN = $creds.SessionToken
+  Write-Host 'Using the aws login session.' -ForegroundColor Cyan
+}
 
 try {
   Push-Location $infraDir
   try {
-    & $tf apply -no-color -input=false -auto-approve -target=aws_security_group.web
+    & $tf apply -no-color -input=false -auto-approve '-target=aws_security_group.web'
     if ($LASTEXITCODE -ne 0) { throw "terraform apply failed with exit code $LASTEXITCODE." }
 
     $publicIp = (& $tf output -raw public_ip).Trim()
