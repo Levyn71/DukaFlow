@@ -1,0 +1,65 @@
+﻿digraph G {
+  rankdir = "RL";
+  node [shape = rect, fontname = "sans-serif"];
+  "aws_vpc_endpoint.s3" [label="aws_vpc_endpoint.s3"];
+  subgraph "cluster_module.compute" {
+    label = "module.compute"
+    fontname = "sans-serif"
+    "module.compute.data.aws_ami.ubuntu" [label="data.aws_ami.ubuntu"];
+    "module.compute.aws_eip.vm" [label="aws_eip.vm"];
+    "module.compute.aws_iam_instance_profile.vm" [label="aws_iam_instance_profile.vm"];
+    "module.compute.aws_iam_role.vm" [label="aws_iam_role.vm"];
+    "module.compute.aws_iam_role_policy_attachment.ssm" [label="aws_iam_role_policy_attachment.ssm"];
+    "module.compute.aws_instance.vm" [label="aws_instance.vm"];
+    "module.compute.aws_key_pair.vm" [label="aws_key_pair.vm"];
+  }
+  subgraph "cluster_module.network" {
+    label = "module.network"
+    fontname = "sans-serif"
+    "module.network.data.aws_availability_zones.available" [label="data.aws_availability_zones.available"];
+    "module.network.aws_internet_gateway.igw" [label="aws_internet_gateway.igw"];
+    "module.network.aws_route_table.public" [label="aws_route_table.public"];
+    "module.network.aws_route_table_association.public" [label="aws_route_table_association.public"];
+    "module.network.aws_subnet.public" [label="aws_subnet.public"];
+    "module.network.aws_vpc.main" [label="aws_vpc.main"];
+  }
+  subgraph "cluster_module.security" {
+    label = "module.security"
+    fontname = "sans-serif"
+    "module.security.aws_security_group.web" [label="aws_security_group.web"];
+  }
+  subgraph "cluster_module.storage" {
+    label = "module.storage"
+    fontname = "sans-serif"
+    "module.storage.aws_s3_bucket.assets" [label="aws_s3_bucket.assets"];
+    "module.storage.aws_s3_bucket_lifecycle_configuration.assets" [label="aws_s3_bucket_lifecycle_configuration.assets"];
+    "module.storage.aws_s3_bucket_ownership_controls.assets" [label="aws_s3_bucket_ownership_controls.assets"];
+    "module.storage.aws_s3_bucket_policy.assets" [label="aws_s3_bucket_policy.assets"];
+    "module.storage.aws_s3_bucket_public_access_block.assets" [label="aws_s3_bucket_public_access_block.assets"];
+    "module.storage.aws_s3_bucket_server_side_encryption_configuration.assets" [label="aws_s3_bucket_server_side_encryption_configuration.assets"];
+    "module.storage.aws_s3_bucket_versioning.assets" [label="aws_s3_bucket_versioning.assets"];
+  }
+  "aws_vpc_endpoint.s3" -> "module.network.aws_route_table.public";
+  "aws_vpc_endpoint.s3" -> "module.storage.aws_s3_bucket.assets";
+  "module.compute.aws_eip.vm" -> "module.compute.aws_instance.vm";
+  "module.compute.aws_iam_instance_profile.vm" -> "module.compute.aws_iam_role.vm";
+  "module.compute.aws_iam_role_policy_attachment.ssm" -> "module.compute.aws_iam_role.vm";
+  "module.compute.aws_instance.vm" -> "module.compute.data.aws_ami.ubuntu";
+  "module.compute.aws_instance.vm" -> "module.compute.aws_iam_instance_profile.vm";
+  "module.compute.aws_instance.vm" -> "module.compute.aws_key_pair.vm";
+  "module.compute.aws_instance.vm" -> "module.network.aws_subnet.public";
+  "module.compute.aws_instance.vm" -> "module.security.aws_security_group.web";
+  "module.network.aws_internet_gateway.igw" -> "module.network.aws_vpc.main";
+  "module.network.aws_route_table.public" -> "module.network.aws_internet_gateway.igw";
+  "module.network.aws_route_table_association.public" -> "module.network.aws_route_table.public";
+  "module.network.aws_route_table_association.public" -> "module.network.aws_subnet.public";
+  "module.network.aws_subnet.public" -> "module.network.data.aws_availability_zones.available";
+  "module.network.aws_subnet.public" -> "module.network.aws_vpc.main";
+  "module.security.aws_security_group.web" -> "module.network.aws_vpc.main";
+  "module.storage.aws_s3_bucket_lifecycle_configuration.assets" -> "module.storage.aws_s3_bucket.assets";
+  "module.storage.aws_s3_bucket_ownership_controls.assets" -> "module.storage.aws_s3_bucket.assets";
+  "module.storage.aws_s3_bucket_policy.assets" -> "module.storage.aws_s3_bucket_public_access_block.assets";
+  "module.storage.aws_s3_bucket_public_access_block.assets" -> "module.storage.aws_s3_bucket.assets";
+  "module.storage.aws_s3_bucket_server_side_encryption_configuration.assets" -> "module.storage.aws_s3_bucket.assets";
+  "module.storage.aws_s3_bucket_versioning.assets" -> "module.storage.aws_s3_bucket.assets";
+}

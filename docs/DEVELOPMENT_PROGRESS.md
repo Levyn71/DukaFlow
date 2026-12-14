@@ -96,8 +96,8 @@ Last updated: 2026-12-14
 
 ## Phase 6 — Cloud VM (task 3)
 
-- [x] Terraform stack in `infrastructure/aws-dev` (VPC, subnet, IGW, route table, SG, key pair, EC2,
-      Elastic IP, SSM instance profile)
+- [x] Terraform stack (first flat, later modular) — VPC, subnet, IGW, route table, SG, key pair, EC2,
+      Elastic IP, SSM instance profile
 - [x] cloud-init bootstrap: nginx + branded landing page, UFW (22/80/443), fail2ban, SSH hardening
 - [x] `terraform init` / `fmt -check` / `validate` / `plan` / `apply` — 13 resources, exit 0
 - [x] Instance `i-0bb1a9a6c1da0bc32` (Ubuntu 24.04.5, `t3.micro`, `eu-north-1a`), EIP `51.21.136.85`
@@ -120,7 +120,18 @@ Last updated: 2026-12-14
 - [x] IAM moved from inline policy to managed `dukaflow-deploy` (inline exceeded the 2 KB limit)
 - [x] `npm run infra:s3-demo` — upload, metadata, presign, anonymous 403, versions, CLI download: all PASS
 
-## Phase 8 — Documentation
+## Phase 8 — Infrastructure as code (task 5)
+
+- [x] Stack split into `modules/{network,security,compute,storage}` with `envs/dev` composing them
+- [x] 19 resources relocated with `moved` blocks — plan showed `0 to add, 0 to change, 0 to destroy`
+- [x] Remote state: `bootstrap/` created `dukaflow-tfstate-…` (versioned, SSE, TLS-only) and the
+      `dukaflow-tfstate-lock` DynamoDB table; state migrated and local file removed
+- [x] IAM split into two managed policies (`dukaflow-deploy`, `dukaflow-state`) to stay under limits
+- [x] `terraform plan` with the S3 backend → **No changes**; state object 57 KB in S3
+- [x] `terraform graph` committed as `docs/diagrams/infrastructure.dot`; contracts in
+      `docs/INFRASTRUCTURE.md`
+
+## Phase 9 — Documentation
 
 - [x] README, PROJECT_OVERVIEW, ARCHITECTURE, DATABASE_DESIGN, API_DOCUMENTATION, SETUP_GUIDE,
       TESTING, DEVOPS_DEPLOYMENT, infrastructure/README
@@ -147,9 +158,13 @@ Last updated: 2026-12-14
 | `docker compose build --no-cache` | 3 images built (frontend 94.7 MB, backend 767 MB, migrate 1.22 GB) |
 | `docker compose up -d` | db/backend/frontend healthy, migrate exit 0 |
 | Frontend container + host checks | `index.html` served; `/api/health` ok via Nginx proxy; login ADMIN |
-| `terraform init` (aws-dev) | `hashicorp/aws v6.75.0` installed, lock file written |
+| `terraform init` (envs/dev) | Provider `v6.75.0` reused from lock file |
 | `terraform validate` / `fmt -check` | Valid configuration, no formatting changes |
-| `terraform apply` (aws-dev) | 13 resources; instance `i-0bb1a9a6c1da0bc32`, EIP `51.21.136.85` |
+| `terraform apply` (first stack) | 13 resources; instance `i-0bb1a9a6c1da0bc32`, EIP `51.21.136.85` |
+| `terraform plan` after module refactor | 19 `has moved to` lines, `0 to add, 0 to change, 0 to destroy` |
+| `terraform init -migrate-state` | S3 backend active; state object 57 KB, local tfstate removed |
+| `terraform plan` (S3 backend) | `No changes. Your infrastructure matches the configuration.` |
+| `terraform state list` | 22 entries (20 managed + 2 data sources) |
 | `ssh -p 443 … ubuntu@51.21.136.85` | `whoami` → `ubuntu`, exit 0; sshd listening on 22 and 443 |
 | `GET http://51.21.136.85` | `200`, 5239 bytes, title `DukaFlow — Deployed on AWS` |
 | `npm run infra:ssh-cidr -- -Show` | Lists `ssh_cidrs` plus live rules for 22 and 443 |
@@ -173,7 +188,7 @@ Last updated: 2026-12-14
   `/var/lib/postgresql` (documented in DEVOPS_DEPLOYMENT.md).
 - **Cloud:** one AWS VM in `eu-north-1` exists (see Phase 6). It is a demo/assessment resource, not a
   production deployment; AWS CLI credentials came from `aws login` (root console session), so switch
-  to IAM Identity Center before repeatable use. Run `terraform destroy` in `infrastructure/aws-dev`
+  to IAM Identity Center before repeatable use. Run `terraform destroy` in `infrastructure/envs/dev`
   to stop the charges.
 - **Rotating admin IP:** the carrier changed the public address several times in one session. The
   allow-list accepts multiple CIDRs and `npm run infra:ssh-cidr` refreshes it with the current IP;

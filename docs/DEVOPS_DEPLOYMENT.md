@@ -6,8 +6,8 @@
 | --- | --- |
 | Container images | **Verified 2026-12-13** — both images build and the full stack runs: `docker compose ps` shows db/backend/frontend healthy and migrate exited 0; SPA and `/api` work through Nginx. |
 | CI pipeline | `.github/workflows/ci.yml` written to run lint/build/test plus image builds. Not executed (no GitHub remote configured). |
-| AWS | **Verified 2026-12-14** — one Ubuntu 24.04 EC2 instance (`i-0bb1a9a6c1da0bc32`, `t3.micro`, `eu-north-1a`) with an Elastic IP, provisioned by Terraform from `infrastructure/aws-dev`. Serves a landing page on port 80; SSH on 22/443 from the admin IP only. |
-| Terraform | `infrastructure/aws-dev` applied successfully (13 resources). State is local and git-ignored; no remote backend yet. |
+| AWS | **Verified 2026-12-14** — one Ubuntu 24.04 EC2 instance (`i-0bb1a9a6c1da0bc32`, `t3.micro`, `eu-north-1a`) with an Elastic IP, provisioned by Terraform from `infrastructure/envs/dev`. Serves a landing page on port 80; SSH on 22/443 from the admin CIDR only. |
+| Terraform | Modular stack (`modules/{network,security,compute,storage}` + `envs/dev`): 22 resources, `terraform plan` → No changes. State lives in S3 (`dukaflow-tfstate-…`) with DynamoDB locking. |
 | Monitoring | Not deployed. Prometheus/Grafana are a documented next step, not a current capability. |
 
 Everything below is the intended path, written so it can be executed deliberately and verified at
@@ -139,10 +139,10 @@ Two findings worth recording:
    and applies only the security group (`terraform apply -target=aws_security_group.web`).
    Use `-Cidr 203.0.113.10/32` to add a reviewer's address and `-Show` to inspect the live rules.
 3. **Credentials are scoped, not root.** `npm run infra:aws-profile` creates IAM user
-   `dukaflow-deployer`, attaches the inline policy in
-   `infrastructure/aws-dev/deployer-policy.json` (EC2/VPC/EIP, the instance role, SSM operations,
-   `sts:GetCallerIdentity`), writes the access key straight into the `[dukaflow]` profile and prints
-   only the key id prefix. Verified: `aws sts get-caller-identity --profile dukaflow` returns
+   `dukaflow-deployer`, attaches the managed policies in `infrastructure/policies/`
+   (`deployer-policy.json` for EC2/VPC/IAM/SSM, `state-policy.json` for the state bucket and lock
+   table), writes the access key straight into the `[dukaflow]` profile and prints only the key id
+   prefix. Verified: `aws sts get-caller-identity --profile dukaflow` returns
    `arn:aws:iam::792065180212:user/dukaflow-deployer`, and `terraform plan` with
    `AWS_PROFILE=dukaflow` reports **No changes**.
    Environment variables (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`) override
@@ -182,14 +182,14 @@ ssh -p 443 -i ~/.ssh/dukaflow-vm ubuntu@51.21.136.85 "uname -a; systemctl is-act
 Invoke-WebRequest http://51.21.136.85 -UseBasicParsing | Select-Object StatusCode
 
 # tear down (removes the instance and releases the Elastic IP)
-cd infrastructure/aws-dev; terraform destroy
+cd infrastructure/envs/dev; terraform destroy
 ```
 
 ## Cloud storage and networking (task 4) — deployed and verified 2026-12-14
 
 | Requirement | Implementation | Evidence observed |
 | --- | --- | --- |
-| Storage created | `s3://dukaflow-assets-792065180212-eu-north-1` (`eu-north-1`), provisioned by `infrastructure/aws-dev/s3.tf` | `terraform apply` → 8 added (bucket + 6 config resources + endpoint) |
+| Storage created | `s3://dukaflow-assets-792065180212-eu-north-1` (`eu-north-1`), provisioned by `infrastructure/modules/storage` via `envs/dev` | `terraform apply` → 8 added (bucket + 6 config resources + endpoint) |
 | File upload | `aws s3api put-object` with `ContentType` and custom metadata `sha256` | `PASS put-object`, `size=89`, `version=v8pMHX…`, metadata round-trips |
 | Access permissions | All four Block Public Access flags, `BucketOwnerEnforced` (ACLs disabled), TLS-only bucket policy, IAM managed policy scoped to this bucket | `get-public-access-block` → all `true`; `get-bucket-policy` → `DenyInsecureTransport`; anonymous GET → **403**; presigned GET (300 s) → 200 with matching checksum |
 | Retrieval via CLI | `aws s3 cp s3://… demo/sample.txt` and `aws s3 presign` | `PASS aws s3 cp download matches the latest content`; `PASS presigned download matches the source checksum` |
@@ -253,21 +253,27 @@ allows), the SPA served by Nginx, and HTTPS terminated in front of the instance.
 7. **Backups** — nightly `pg_dump` to S3 with a lifecycle policy, plus EBS snapshots. Restore must be
    rehearsed, not assumed.
 
-## Terraform roadmap
-
-`infrastructure/` intentionally contains documentation only. The suggested layout once the project is
-authorised to provision resources:
+## Terraform layout (implemented)
 
 ```
 infrastructure/
-├── modules/{network,compute,storage}/
-├── envs/dev/
-└── envs/prod/
+├── modules/
+│   ├── network/    VPC, public subnet, IGW, route table + association
+│   ├── security/   security group (dynamic SSH CIDRs, HTTP)
+│   ├── compute/    AMI lookup, key pair, IAM role/profile, EC2, EIP, cloud-init
+│   └── storage/    assets bucket and its six configuration resources
+├── envs/dev/       module wiring, S3 gateway endpoint, outputs, backend config
+├── bootstrap/      state bucket + DynamoDB lock table (local state, run once)
+└── policies/       managed IAM policies for the deploy user
 ```
 
-Rules for that work: remote state in S3 with DynamoDB locking, `terraform plan` reviewed before
-`apply`, no credentials in `.tf`/`.tfvars`, and no `apply` without explicit approval. Creating paid
-resources is out of scope for this repository as delivered.
+Remote state is active: bucket `dukaflow-tfstate-792065180212-eu-north-1`, key
+`envs/dev/terraform.tfstate`, DynamoDB table `dukaflow-tfstate-lock`, encryption on. The migration is
+documented in `docs/INFRASTRUCTURE.md`, including the `moved` blocks that relocated 19 resources into
+modules without recreating them.
+
+Rules still enforced: reviewed `plan` before `apply`, no credentials in `.tf`/`.tfvars`, no `apply`
+without explicit approval.
 
 ## GitHub Actions
 
