@@ -34,6 +34,9 @@
         "ec2:StopInstances",
         "ec2:ModifyInstanceAttribute",
         "ec2:ReplaceIamInstanceProfileAssociation",
+        "ec2:CreateVpcEndpoint",
+        "ec2:ModifyVpcEndpoint",
+        "ec2:DeleteVpcEndpoint",
         "ec2:AllocateAddress",
         "ec2:AssociateAddress",
         "ec2:DisassociateAddress",
@@ -72,6 +75,45 @@
         "arn:aws:iam::*:role/dukaflow-*",
         "arn:aws:iam::*:instance-profile/dukaflow-*"
       ]
+    },
+    {
+      "Sid": "StorageBucketRead",
+      "Effect": "Allow",
+      "Action": [
+        "s3:Get*",
+        "s3:List*"
+      ],
+      "Resource": "arn:aws:s3:::dukaflow-assets-792065180212-eu-north-1"
+    },
+    {
+      "Sid": "StorageBucketConfig",
+      "Effect": "Allow",
+      "Action": [
+        "s3:CreateBucket",
+        "s3:PutBucketPolicy",
+        "s3:DeleteBucketPolicy",
+        "s3:PutBucketPublicAccessBlock",
+        "s3:PutBucketOwnershipControls",
+        "s3:PutEncryptionConfiguration",
+        "s3:PutLifecycleConfiguration",
+        "s3:PutBucketVersioning",
+        "s3:PutBucketTagging",
+        "s3:DeleteBucket"
+      ],
+      "Resource": "arn:aws:s3:::dukaflow-assets-792065180212-eu-north-1"
+    },
+    {
+      "Sid": "StorageObjectAccess",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject",
+        "s3:GetObjectVersion",
+        "s3:PutObject",
+        "s3:DeleteObject",
+        "s3:AbortMultipartUpload",
+        "s3:ListMultipartUploadParts"
+      ],
+      "Resource": "arn:aws:s3:::dukaflow-assets-792065180212-eu-north-1/*"
     },
     {
       "Sid": "SessionManagerOps",

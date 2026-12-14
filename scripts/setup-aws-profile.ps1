@@ -4,10 +4,10 @@
 
 .DESCRIPTION
   Root/console credentials should not drive Terraform. This script creates (or reuses)
-  the IAM user `dukaflow-deployer`, attaches the inline policy from
-  infrastructure/aws-dev/deployer-policy.json, creates an access key only when the user
-  has none, and stores it in ~/.aws/credentials under [dukaflow]. Secret values are
-  never written to the console.
+  the IAM user `dukaflow-deployer`, creates or updates the managed policy from
+  infrastructure/aws-dev/deployer-policy.json, attaches it, creates an access key only
+  when the user has none, and stores it in ~/.aws/credentials under [dukaflow]. Secret
+  values are never written to the console.
 
   It must be run with working AWS credentials that may manage IAM (e.g. an active
   `aws login` session).
@@ -65,10 +65,44 @@ try {
     Write-Host "Using existing IAM user $userName." -ForegroundColor Cyan
   }
 
-  $inlinePolicy = "file://$($policyPath -replace '\\', '/')"
-  & $aws iam put-user-policy --user-name $userName --policy-name dukaflow-deploy --policy-document $inlinePolicy | Out-Null
-  if ($LASTEXITCODE -ne 0) { throw "Failed to attach the inline policy (exit $LASTEXITCODE)." }
-  Write-Host 'Attached inline policy dukaflow-deploy.' -ForegroundColor Green
+  $policyName = 'dukaflow-deploy'
+  $policyDocument = "file://$($policyPath -replace '\\', '/')"
+
+  # Inline user policies cap at 2048 characters, so this is a managed policy (6144).
+  $policyArn = (& $aws iam list-policies --scope Local --query "Policies[?PolicyName=='$policyName'].Arn | [0]" --output text 2>$null)
+  if ($policyArn -eq 'None' -or -not $policyArn) { $policyArn = '' }
+
+  if (-not $policyArn) {
+    $policyArn = (& $aws iam create-policy --policy-name $policyName --policy-document $policyDocument --description 'DukaFlow Terraform and SSM scope' --query 'Policy.Arn' --output text)
+    if ($LASTEXITCODE -ne 0) {
+      # Another run may have created it between the lookup and the create.
+      $policyArn = (& $aws iam list-policies --scope Local --query "Policies[?PolicyName=='$policyName'].Arn | [0]" --output text)
+      if (-not $policyArn -or $policyArn -eq 'None') { throw 'Failed to create the managed policy.' }
+    } else {
+      Write-Host "Created managed policy $policyName." -ForegroundColor Green
+    }
+  } else {
+    # Keep the newest document as default; IAM allows five versions.
+    $versions = (& $aws iam list-policy-versions --policy-arn $policyArn --no-cli-pager --output json | ConvertFrom-Json).Versions
+    $old = @($versions | Where-Object { -not $_.IsDefaultVersion } | Sort-Object CreateDate)
+    if ($old.Count -ge 4) {
+      & $aws iam delete-policy-version --policy-arn $policyArn --version-id $old[0].VersionId | Out-Null
+    }
+    & $aws iam create-policy-version --policy-arn $policyArn --policy-document $policyDocument --set-as-default | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Failed to add a new policy version.' }
+    Write-Host "Updated managed policy $policyName (new default version)." -ForegroundColor Green
+  }
+
+  & $aws iam attach-user-policy --user-name $userName --policy-arn $policyArn | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw 'Failed to attach the managed policy.' }
+
+  # Remove the legacy inline policy if an earlier run created one.
+  $inlineNames = @(& $aws iam list-user-policies --user-name $userName --query 'PolicyNames' --output text)
+  if ($inlineNames -contains $policyName) {
+    & $aws iam delete-user-policy --user-name $userName --policy-name $policyName | Out-Null
+    Write-Host 'Removed the legacy inline policy.' -ForegroundColor Yellow
+  }
+  Write-Host "Attached $policyArn" -ForegroundColor Green
 
   $keys = @(& $aws iam list-access-keys --user-name $userName --query 'AccessKeyMetadata[].AccessKeyId' --output text)
   if ($keys.Count -gt 0 -and -not $Rotate) {
