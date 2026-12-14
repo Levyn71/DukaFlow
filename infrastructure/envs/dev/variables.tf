@@ -11,13 +11,13 @@ variable "project" {
 }
 
 variable "instance_type" {
-  description = "EC2 instance type (t3.micro is enough for a landing page)."
+  description = "EC2 instance type."
   type        = string
   default     = "t3.micro"
 }
 
 variable "ssh_cidrs" {
-  description = "CIDRs allowed to reach SSH on ports 22 and 443. Empty disables SSH ingress (SSM only)."
+  description = "CIDRs allowed to reach SSH on ports 22 and 443. Empty disables SSH ingress."
   type        = list(string)
   default     = []
 
@@ -34,7 +34,7 @@ variable "http_cidr" {
 }
 
 variable "public_key_path" {
-  description = "Public key installed on the instance (private key stays local)."
+  description = "Local SSH public key installed on the instance."
   type        = string
   default     = "~/.ssh/dukaflow-vm.pub"
 }
@@ -43,4 +43,9 @@ variable "root_volume_size" {
   description = "Root volume size in GiB."
   type        = number
   default     = 8
+}
+
+variable "bucket_name" {
+  description = "Globally unique S3 bucket name for assets."
+  type        = string
 }

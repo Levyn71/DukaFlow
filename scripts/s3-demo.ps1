@@ -9,7 +9,7 @@
   whose checksum matches the source file.
 
 .PARAMETER Bucket
-  Target bucket. Defaults to the bucket provisioned by infrastructure/aws-dev/s3.tf.
+  Target bucket. Defaults to the bucket provisioned by infrastructure/modules/storage.
 
 .PARAMETER Profile
   AWS profile used for signed calls. Defaults to `dukaflow`.

@@ -35,7 +35,7 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
-$infraDir = Join-Path $repoRoot 'infrastructure\aws-dev'
+$infraDir = Join-Path $repoRoot 'infrastructure\envs\dev'
 $tfvarsPath = Join-Path $infraDir 'terraform.tfvars'
 
 function Resolve-Tool([string]$Name, [string[]]$Fallbacks) {

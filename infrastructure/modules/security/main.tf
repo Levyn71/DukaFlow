@@ -1,7 +1,7 @@
 resource "aws_security_group" "web" {
   name        = "${var.project}-web-sg"
   description = "SSH from the admin CIDR only, HTTP from anywhere"
-  vpc_id      = aws_vpc.main.id
+  vpc_id      = var.vpc_id
 
   # The description is immutable in AWS; recreate rather than fail if it ever changes.
   lifecycle {

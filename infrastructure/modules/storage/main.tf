@@ -1,5 +1,5 @@
 resource "aws_s3_bucket" "assets" {
-  bucket = "${var.project}-assets-792065180212-${var.region}"
+  bucket = var.bucket_name
 
   tags = { Name = "${var.project}-assets" }
 }
