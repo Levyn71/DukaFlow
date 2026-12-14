@@ -4,7 +4,7 @@ This file is the running record of what has been completed, what was verified, a
 still pending. It is updated at the end of every phase. Nothing here claims a result that was
 not actually observed.
 
-Last updated: 2026-12-13
+Last updated: 2026-12-14
 
 ---
 
@@ -17,6 +17,7 @@ Last updated: 2026-12-13
 | Git | 2.53.0 (user configured) |
 | PostgreSQL | Shared PostgreSQL 19 service on `127.0.0.1:5433` — `dukaflow_dev` / `dukaflow_test`, role `dukaflow` (project-local 5440 fallback stopped) |
 | Docker | Docker Desktop 29.10.1, Compose v5.8.1 (linux/amd64) — images built and stack verified 2026-12-13 |
+| AWS | EC2 `i-0bb1a9a6c1da0bc32` (Ubuntu 24.04.5, `t3.micro`) + EIP `51.21.136.85` in `eu-north-1` — deployed 2026-12-14 |
 | API port | 5050 (port 5000 is occupied by TunnelBear on this machine) |
 | Web port | 5173 |
 
@@ -93,7 +94,20 @@ Last updated: 2026-12-13
 - [x] GitHub Actions workflow (Postgres service, lint/build/test, image builds)
 - [x] Docker build/run verified: 3 images built, stack healthy, SPA + `/api` accessible on 8080
 
-## Phase 6 — Documentation
+## Phase 6 — Cloud VM (task 3)
+
+- [x] Terraform stack in `infrastructure/aws-dev` (VPC, subnet, IGW, route table, SG, key pair, EC2,
+      Elastic IP, SSM instance profile)
+- [x] cloud-init bootstrap: nginx + branded landing page, UFW (22/80/443), fail2ban, SSH hardening
+- [x] `terraform init` / `fmt -check` / `validate` / `plan` / `apply` — 13 resources, exit 0
+- [x] Instance `i-0bb1a9a6c1da0bc32` (Ubuntu 24.04.5, `t3.micro`, `eu-north-1a`), EIP `51.21.136.85`
+- [x] SSH verified from this host on port 443 (`ssh -p 443 … whoami` → `ubuntu`, exit 0)
+- [x] HTTP landing page verified: `200`, 5239 bytes, `<title>DukaFlow — Deployed on AWS</title>`
+- [x] UFW active (deny inbound, allow 22/80/443) and fail2ban `sshd` jail running
+- [x] `cloud-init status --long` → `done`, `errors: []`
+- [x] SSM agent `Online` (keyless fallback via `aws ssm send-command`)
+
+## Phase 7 — Documentation
 
 - [x] README, PROJECT_OVERVIEW, ARCHITECTURE, DATABASE_DESIGN, API_DOCUMENTATION, SETUP_GUIDE,
       TESTING, DEVOPS_DEPLOYMENT, infrastructure/README
@@ -120,6 +134,11 @@ Last updated: 2026-12-13
 | `docker compose build --no-cache` | 3 images built (frontend 94.7 MB, backend 767 MB, migrate 1.22 GB) |
 | `docker compose up -d` | db/backend/frontend healthy, migrate exit 0 |
 | Frontend container + host checks | `index.html` served; `/api/health` ok via Nginx proxy; login ADMIN |
+| `terraform init` (aws-dev) | `hashicorp/aws v6.75.0` installed, lock file written |
+| `terraform validate` / `fmt -check` | Valid configuration, no formatting changes |
+| `terraform apply` (aws-dev) | 13 resources; instance `i-0bb1a9a6c1da0bc32`, EIP `51.21.136.85` |
+| `ssh -p 443 … ubuntu@51.21.136.85` | `whoami` → `ubuntu`, exit 0; sshd listening on 22 and 443 |
+| `GET http://51.21.136.85` | `200`, 5239 bytes, title `DukaFlow — Deployed on AWS` |
 | PowerShell AST parse of both scripts | No syntax errors |
 
 ## Known constraints
@@ -129,7 +148,10 @@ Last updated: 2026-12-13
   an isolated 5440 fallback if those credentials are ever unavailable.
 - Containers verified on this machine; PostgreSQL 18+ images require the volume at
   `/var/lib/postgresql` (documented in DEVOPS_DEPLOYMENT.md).
-- No cloud resources exist; Terraform is a documented roadmap only.
+- **Cloud:** one AWS VM in `eu-north-1` exists (see Phase 6). It is a demo/assessment resource, not a
+  production deployment; AWS CLI credentials came from `aws login` (root console session), so switch
+  to IAM Identity Center before repeatable use. Run `terraform destroy` in `infrastructure/aws-dev`
+  to stop the charges.
 - Password self-service is not implemented; an admin creates accounts with temporary passwords.
 - The frontend bundle includes Recharts in the main chunk; route-level code splitting is a
   recommended improvement, not a defect.

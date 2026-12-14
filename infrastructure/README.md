@@ -1,42 +1,56 @@
 # Infrastructure
 
-This directory deliberately contains **no provisioned infrastructure**.
+## `aws-dev/` — deployed 2026-12-14 (verified)
 
-Dockerfiles and `docker-compose.yml` at the repository root are the only delivery assets. No AWS
-resources, Terraform state, DNS records or monitoring stacks exist. Do not treat these notes as a
-claim that anything has been deployed.
+A single Ubuntu VM behind an Elastic IP, provisioned with Terraform and configured by cloud-init.
+This stack exists to satisfy the cloud-engineering task (VM + SSH + firewall + cloud-init + static
+IP + web server). It serves a branding landing page; the DukaFlow application itself still runs via
+Docker Compose locally.
 
-## Intended Terraform layout (when authorised)
+| Item | Value |
+| --- | --- |
+| Region / AZ | `eu-north-1` / `eu-north-1a` |
+| Instance | `i-0bb1a9a6c1da0bc32` — `t3.micro`, Ubuntu 24.04.5 LTS (`ami-0c493332ee719c860`) |
+| Elastic IP | `51.21.136.85` (`eipalloc-0340f8239da6fe5ce`) |
+| Security group | `sg-04ac153791594ae70` — 22 + 443 from the admin `/32`, 80 from `0.0.0.0/0` |
+| Access | `ssh -p 443 -i ~/.ssh/dukaflow-vm ubuntu@51.21.136.85` |
+| Landing page | <http://51.21.136.85> |
+| Instance profile | `dukaflow-vm-profile` (SSM core) for keyless command execution |
+
+Why SSH also listens on 443: this network blocks outbound TCP 22 (verified — `github.com:22`
+unreachable while `:443` works). Port 443 is restricted to the admin CIDR, so it is not public SSH.
+
+```powershell
+cd infrastructure/aws-dev
+terraform init
+terraform plan
+terraform apply        # creates ~13 resources, ~€8-14/month
+terraform output
+terraform destroy      # removes the instance and releases the Elastic IP
+```
+
+Files:
 
 ```
-infrastructure/
-├── modules/
-│   ├── network/     VPC, public subnet, security groups (80/443 public, 22 restricted)
-│   ├── compute/     EC2 instance, IAM instance profile, user data installing Docker
-│   └── storage/     S3 bucket for backups/uploads, lifecycle rules, EBS snapshots
-├── envs/
-│   ├── dev/
-│   └── prod/
-└── README.md
+aws-dev/
+├── versions.tf        provider + default tags
+├── variables.tf       region, sizes, CIDRs, key path
+├── terraform.tfvars   non-secret values (region eu-north-1, admin /32)
+├── network.tf         VPC 10.20.0.0/16, public subnet, IGW, route table
+├── security.tf        security group (22/443 admin-only, 80 public)
+├── ec2.tf             AMI lookup, key pair, instance, cloud-init user data
+├── eip.tf             Elastic IP attached to the instance
+├── iam.tf             instance role + SSM core policy + instance profile
+├── cloud-init.yaml.tpl  Nginx, landing page, UFW, fail2ban, SSH hardening
+├── landing/index.html   branded page served by Nginx
+└── outputs.tf         instance id, public IP, SSH command, URL
 ```
 
-Guidelines:
+State stays local (`terraform.tfstate`, git-ignored). Before any shared/production use, move state
+to S3 with DynamoDB locking, and use an OIDC-assumed role instead of console credentials.
 
-1. Remote state in S3 with DynamoDB locking; state files are never committed.
-2. `terraform fmt`, `terraform validate` and a reviewed `terraform plan` before any `apply`.
-3. No credentials in `.tf`/`.tfvars`; use environment variables or an OIDC-assumed role.
-4. Separate environments, separate state, separate secrets.
-5. No paid resources without explicit owner approval.
+## Not built
 
-## Deployment sequence (documented, not executed)
+No ECR, RDS, S3, ALB, DNS, Prometheus or Grafana resources exist. `docs/DEVOPS_DEPLOYMENT.md`
+describes the intended path for those and marks them as not deployed.
 
-1. Build and push images to ECR.
-2. Provision network and compute with Terraform.
-3. Install Docker + Compose on the host.
-4. Copy `.env` (never committed) and `docker-compose.yml`, then `docker compose up -d`.
-5. Run the one-off `migrate` service, then optionally seed demo data.
-6. Put TLS in front (Caddy/ALB) and set `COOKIE_SECURE=true`, `FRONTEND_URL=https://…`.
-7. Verify `/api/health`, sign in, record a stock-in, confirm the movement row appears.
-8. Schedule backups and test a restore.
-
-See `docs/DEVOPS_DEPLOYMENT.md` for the full explanation and current status.

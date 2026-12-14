@@ -6,8 +6,8 @@
 | --- | --- |
 | Container images | **Verified 2026-12-13** — both images build and the full stack runs: `docker compose ps` shows db/backend/frontend healthy and migrate exited 0; SPA and `/api` work through Nginx. |
 | CI pipeline | `.github/workflows/ci.yml` written to run lint/build/test plus image builds. Not executed (no GitHub remote configured). |
-| AWS | Nothing provisioned. No EC2 instance, S3 bucket, security group or Terraform state exists. |
-| Terraform | Not applied. `infrastructure/README.md` describes the intended modules; no `.tf` resources are claimed as live. |
+| AWS | **Verified 2026-12-14** — one Ubuntu 24.04 EC2 instance (`i-0bb1a9a6c1da0bc32`, `t3.micro`, `eu-north-1a`) with an Elastic IP, provisioned by Terraform from `infrastructure/aws-dev`. Serves a landing page on port 80; SSH on 22/443 from the admin IP only. |
+| Terraform | `infrastructure/aws-dev` applied successfully (13 resources). State is local and git-ignored; no remote backend yet. |
 | Monitoring | Not deployed. Prometheus/Grafana are a documented next step, not a current capability. |
 
 Everything below is the intended path, written so it can be executed deliberately and verified at
@@ -110,7 +110,47 @@ Rebuild after code changes: `docker compose up -d --build backend frontend`.
 Compose fails fast if `POSTGRES_PASSWORD` or `JWT_SECRET` is missing (`:?` interpolation), which is
 preferable to silently starting with defaults.
 
-## AWS deployment outline (not executed)
+## Cloud VM (task 3) — deployed and verified 2026-12-14
+
+Scope: a Linux VM with SSH, a firewall, a cloud-init bootstrap, a static IP and a running web
+server. It hosts a branding page, **not** the DukaFlow application.
+
+| Requirement | Implementation | Evidence observed |
+| --- | --- | --- |
+| Linux VM | Ubuntu 24.04.5 LTS, `t3.micro`, `eu-north-1a` | `uname -a` → `Linux ip-10-20-1-45 7.0.0-1021-aws … x86_64` |
+| SSH access | ed25519 key `~/.ssh/dukaflow-vm`, password auth disabled, root login disabled | `ssh -p 443 … ubuntu@51.21.136.85 "whoami"` → `ubuntu`, exit 0 |
+| Security group | `sg-04ac153791594ae70`: 22 and 443 from the admin `/32`, 80 from `0.0.0.0/0`, egress open | `describe-security-groups` output |
+| Firewall | UFW active, default deny inbound, allow 22/80/443; fail2ban `sshd` jail enabled | `ufw status verbose`, `fail2ban-client status sshd` |
+| cloud-init | `cloud-init.yaml.tpl` installs nginx/ufw/fail2ban/unattended-upgrades, writes the page, hardens SSH | `cloud-init status --long` → `done`, `errors: []`, marker `dukaflow cloud-init complete 2026-12-14T14:17:34Z` |
+| Static IP | Elastic IP `51.21.136.85` (`eipalloc-0340f8239da6fe5ce`) associated with the instance | `describe-addresses` shows instance `i-0bb1a9a6c1da0bc32` |
+| Web server | nginx 1.24.0 serving `/var/www/html/index.html` | `curl http://51.21.136.85` → `200`, 5239 bytes, `<title>DukaFlow — Deployed on AWS</title>` |
+
+Two findings worth recording:
+
+1. **Outbound port 22 is blocked by the local ISP.** `github.com:22` is unreachable while `:443`
+   works, so SSH on 22 could never succeed from this network. sshd therefore listens on 22 **and**
+   443, and the security group allows 443 from the admin CIDR only. On Ubuntu 24.04 the default
+   socket activation ignores extra `Port` directives, so cloud-init disables `ssh.socket` and
+   enables `ssh.service`.
+2. **Credentials from `aws login` are session-scoped.** Terraform cannot use the CLI's
+   `credential_process` on this Windows setup, so the deployment exports
+   `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`/`AWS_SESSION_TOKEN` for the run. For repeatable use,
+   configure an IAM Identity Center profile (`aws configure sso`) or an IAM role instead of root
+   console credentials.
+
+An instance profile with `AmazonSSMManagedInstanceCore` is attached; the agent reports `Online`, so
+`aws ssm send-command` works as a keyless fallback when SSH is blocked.
+
+```powershell
+# verify
+ssh -p 443 -i ~/.ssh/dukaflow-vm ubuntu@51.21.136.85 "uname -a; systemctl is-active nginx; sudo ufw status"
+Invoke-WebRequest http://51.21.136.85 -UseBasicParsing | Select-Object StatusCode
+
+# tear down (removes the instance and releases the Elastic IP)
+cd infrastructure/aws-dev; terraform destroy
+```
+
+## AWS deployment outline for the application (not executed)
 
 Target: a single EC2 instance running Docker Compose, PostgreSQL on a volume (or RDS when budget
 allows), the SPA served by Nginx, and HTTPS terminated in front of the instance.
