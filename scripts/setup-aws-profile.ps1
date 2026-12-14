@@ -4,10 +4,10 @@
 
 .DESCRIPTION
   Root/console credentials should not drive Terraform. This script creates (or reuses)
-  the IAM user `dukaflow-deployer`, creates or updates the managed policy from
-  infrastructure/aws-dev/deployer-policy.json, attaches it, creates an access key only
-  when the user has none, and stores it in ~/.aws/credentials under [dukaflow]. Secret
-  values are never written to the console.
+  the IAM user `dukaflow-deployer`, creates or updates the managed policies from
+  infrastructure/policies/ (deployer-policy.json, state-policy.json), attaches them,
+  creates an access key only when the user has none, and stores it in
+  ~/.aws/credentials under [dukaflow]. Secret values are never written to the console.
 
   It must be run with working AWS credentials that may manage IAM (e.g. an active
   `aws login` session).
@@ -27,7 +27,7 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
-$policyPath = Join-Path $repoRoot 'infrastructure\aws-dev\deployer-policy.json'
+$policyPath = Join-Path $repoRoot 'infrastructure\policies\deployer-policy.json'
 $userName = 'dukaflow-deployer'
 $profileName = 'dukaflow'
 $region = 'eu-north-1'
@@ -65,44 +65,53 @@ try {
     Write-Host "Using existing IAM user $userName." -ForegroundColor Cyan
   }
 
-  $policyName = 'dukaflow-deploy'
-  $policyDocument = "file://$($policyPath -replace '\\', '/')"
+  # Managed policies: user inline policies cap at 2048 characters, managed ones at 6144.
+  $policies = @(
+    @{ Name = 'dukaflow-deploy'; Path = (Join-Path $repoRoot 'infrastructure\policies\deployer-policy.json') },
+    @{ Name = 'dukaflow-state'; Path = (Join-Path $repoRoot 'infrastructure\policies\state-policy.json') }
+  )
 
-  # Inline user policies cap at 2048 characters, so this is a managed policy (6144).
-  $policyArn = (& $aws iam list-policies --scope Local --query "Policies[?PolicyName=='$policyName'].Arn | [0]" --output text 2>$null)
-  if ($policyArn -eq 'None' -or -not $policyArn) { $policyArn = '' }
+  foreach ($policy in $policies) {
+    if (-not (Test-Path $policy.Path)) { throw "Policy file missing: $($policy.Path)" }
 
-  if (-not $policyArn) {
-    $policyArn = (& $aws iam create-policy --policy-name $policyName --policy-document $policyDocument --description 'DukaFlow Terraform and SSM scope' --query 'Policy.Arn' --output text)
-    if ($LASTEXITCODE -ne 0) {
-      # Another run may have created it between the lookup and the create.
-      $policyArn = (& $aws iam list-policies --scope Local --query "Policies[?PolicyName=='$policyName'].Arn | [0]" --output text)
-      if (-not $policyArn -or $policyArn -eq 'None') { throw 'Failed to create the managed policy.' }
+    $policyName = $policy.Name
+    $policyDocument = "file://$($policy.Path -replace '\\', '/')"
+
+    $policyArn = (& $aws iam list-policies --scope Local --query "Policies[?PolicyName=='$policyName'].Arn | [0]" --output text 2>$null)
+    if ($policyArn -eq 'None' -or -not $policyArn) { $policyArn = '' }
+
+    if (-not $policyArn) {
+      $policyArn = (& $aws iam create-policy --policy-name $policyName --policy-document $policyDocument --description 'DukaFlow deploy scope' --query 'Policy.Arn' --output text)
+      if ($LASTEXITCODE -ne 0) {
+        # Another run may have created it between the lookup and the create.
+        $policyArn = (& $aws iam list-policies --scope Local --query "Policies[?PolicyName=='$policyName'].Arn | [0]" --output text)
+        if (-not $policyArn -or $policyArn -eq 'None') { throw "Failed to create $policyName." }
+      } else {
+        Write-Host "Created managed policy $policyName." -ForegroundColor Green
+      }
     } else {
-      Write-Host "Created managed policy $policyName." -ForegroundColor Green
+      # Keep the newest document as default; IAM allows five versions.
+      $versions = (& $aws iam list-policy-versions --policy-arn $policyArn --no-cli-pager --output json | ConvertFrom-Json).Versions
+      $old = @($versions | Where-Object { -not $_.IsDefaultVersion } | Sort-Object CreateDate)
+      if ($old.Count -ge 4) {
+        & $aws iam delete-policy-version --policy-arn $policyArn --version-id $old[0].VersionId | Out-Null
+      }
+      & $aws iam create-policy-version --policy-arn $policyArn --policy-document $policyDocument --set-as-default | Out-Null
+      if ($LASTEXITCODE -ne 0) { throw "Failed to add a new version to $policyName." }
+      Write-Host "Updated managed policy $policyName (new default version)." -ForegroundColor Green
     }
-  } else {
-    # Keep the newest document as default; IAM allows five versions.
-    $versions = (& $aws iam list-policy-versions --policy-arn $policyArn --no-cli-pager --output json | ConvertFrom-Json).Versions
-    $old = @($versions | Where-Object { -not $_.IsDefaultVersion } | Sort-Object CreateDate)
-    if ($old.Count -ge 4) {
-      & $aws iam delete-policy-version --policy-arn $policyArn --version-id $old[0].VersionId | Out-Null
+
+    & $aws iam attach-user-policy --user-name $userName --policy-arn $policyArn | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "Failed to attach $policyName." }
+    Write-Host "Attached $policyArn" -ForegroundColor Green
+
+    # Remove a legacy inline policy with the same name if an earlier run created one.
+    $inlineNames = @(& $aws iam list-user-policies --user-name $userName --query 'PolicyNames' --output text)
+    if ($inlineNames -contains $policyName) {
+      & $aws iam delete-user-policy --user-name $userName --policy-name $policyName | Out-Null
+      Write-Host "Removed the legacy inline policy $policyName." -ForegroundColor Yellow
     }
-    & $aws iam create-policy-version --policy-arn $policyArn --policy-document $policyDocument --set-as-default | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw 'Failed to add a new policy version.' }
-    Write-Host "Updated managed policy $policyName (new default version)." -ForegroundColor Green
   }
-
-  & $aws iam attach-user-policy --user-name $userName --policy-arn $policyArn | Out-Null
-  if ($LASTEXITCODE -ne 0) { throw 'Failed to attach the managed policy.' }
-
-  # Remove the legacy inline policy if an earlier run created one.
-  $inlineNames = @(& $aws iam list-user-policies --user-name $userName --query 'PolicyNames' --output text)
-  if ($inlineNames -contains $policyName) {
-    & $aws iam delete-user-policy --user-name $userName --policy-name $policyName | Out-Null
-    Write-Host 'Removed the legacy inline policy.' -ForegroundColor Yellow
-  }
-  Write-Host "Attached $policyArn" -ForegroundColor Green
 
   $keys = @(& $aws iam list-access-keys --user-name $userName --query 'AccessKeyMetadata[].AccessKeyId' --output text)
   if ($keys.Count -gt 0 -and -not $Rotate) {
