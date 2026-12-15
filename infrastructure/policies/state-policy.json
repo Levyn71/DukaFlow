@@ -38,25 +38,6 @@
         "s3:ListMultipartUploadParts"
       ],
       "Resource": "arn:aws:s3:::dukaflow-tfstate-792065180212-eu-north-1/*"
-    },
-    {
-      "Sid": "StateLockTable",
-      "Effect": "Allow",
-      "Action": [
-        "dynamodb:CreateTable",
-        "dynamodb:DescribeTable",
-        "dynamodb:GetItem",
-        "dynamodb:PutItem",
-        "dynamodb:DeleteItem",
-        "dynamodb:UpdateItem",
-        "dynamodb:TagResource",
-        "dynamodb:ListTagsOfResource",
-        "dynamodb:DescribeContinuousBackups",
-        "dynamodb:UpdateContinuousBackups",
-        "dynamodb:DescribeTimeToLive",
-        "dynamodb:UpdateTimeToLive"
-      ],
-      "Resource": "arn:aws:dynamodb:eu-north-1:792065180212:table/dukaflow-tfstate-lock"
     }
   ]
 }
