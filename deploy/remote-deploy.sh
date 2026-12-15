@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Runs on the DukaFlow VM (invoked by SSM). Idempotent: safe to re-run per release.
+set -euo pipefail
+
+APP_DIR="${APP_DIR:-/opt/dukaflow}"
+BUNDLE_S3="${BUNDLE_S3:?BUNDLE_S3 missing}"
+AWS_REGION="${AWS_REGION:-eu-north-1}"
+ECR_REGISTRY="${ECR_REGISTRY:?ECR_REGISTRY missing}"
+
+mkdir -p "$APP_DIR"
+cd "$APP_DIR"
+
+echo "== fetching bundle"
+aws s3 cp "$BUNDLE_S3" /tmp/dukaflow-release.tgz --region "$AWS_REGION"
+tar -xzf /tmp/dukaflow-release.tgz -C "$APP_DIR"
+
+test -f docker-compose.prod.yml || { echo "compose file missing in bundle"; exit 1; }
+test -f .env || { echo ".env missing (run the bootstrap step)"; exit 1; }
+
+set -a
+# shellcheck disable=SC1091
+source release.env
+set +a
+
+echo "== ecr login"
+aws ecr get-login-password --region "$AWS_REGION" \
+  | docker login --username AWS --password-stdin "$ECR_REGISTRY"
+
+COMPOSE="docker compose --env-file .env --env-file release.env -f docker-compose.prod.yml"
+
+echo "== pulling images"
+$COMPOSE pull
+
+echo "== running migrations"
+$COMPOSE run --rm migrate
+
+echo "== starting services"
+$COMPOSE up -d --remove-orphans
+
+echo "== waiting for health"
+for i in $(seq 1 30); do
+  if curl -fsS "http://127.0.0.1:${FRONTEND_PORT:-8080}/api/health" >/dev/null; then
+    echo "health ok after ${i} attempt(s)"
+    curl -fsS "http://127.0.0.1:${FRONTEND_PORT:-8080}/api/health"
+    echo
+    docker image prune -f >/dev/null
+    exit 0
+  fi
+  sleep 4
+done
+
+echo "health check failed"
+$COMPOSE ps
+$COMPOSE logs --tail 50 backend
+exit 1
