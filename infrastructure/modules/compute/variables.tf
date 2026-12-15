@@ -30,3 +30,15 @@ variable "public_key_path" {
   type        = string
   default     = "~/.ssh/dukaflow-vm.pub"
 }
+
+variable "extra_policy_arns" {
+  description = "Additional managed policies attached to the instance role."
+  type        = list(string)
+  default     = []
+}
+
+variable "extra_inline_policy_json" {
+  description = "Inline policy JSON attached to the instance role (empty disables it)."
+  type        = string
+  default     = ""
+}

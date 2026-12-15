@@ -50,8 +50,12 @@ $saved = @{
 
 try {
   Remove-Item Env:\AWS_PROFILE -ErrorAction SilentlyContinue
-  $bootstrap = (& $aws configure export-credentials --format process --profile default 2>$null | ConvertFrom-Json)
-  if (-not $bootstrap.AccessKeyId) { throw 'No base credentials found. Run `aws login` first.' }
+  $rawCredentials = (& $aws configure export-credentials --format process --profile default 2>$null | Out-String)
+  if ($LASTEXITCODE -ne 0 -or -not $rawCredentials.Trim()) {
+    throw 'No base credentials. Run `aws login` first (the session may have expired).'
+  }
+  $bootstrap = $rawCredentials | ConvertFrom-Json
+  if (-not $bootstrap.AccessKeyId) { throw 'No base credentials. Run `aws login` first.' }
   $env:AWS_ACCESS_KEY_ID = $bootstrap.AccessKeyId
   $env:AWS_SECRET_ACCESS_KEY = $bootstrap.SecretAccessKey
   $env:AWS_SESSION_TOKEN = $bootstrap.SessionToken
@@ -68,7 +72,8 @@ try {
   # Managed policies: user inline policies cap at 2048 characters, managed ones at 6144.
   $policies = @(
     @{ Name = 'dukaflow-deploy'; Path = (Join-Path $repoRoot 'infrastructure\policies\deployer-policy.json') },
-    @{ Name = 'dukaflow-state'; Path = (Join-Path $repoRoot 'infrastructure\policies\state-policy.json') }
+    @{ Name = 'dukaflow-state'; Path = (Join-Path $repoRoot 'infrastructure\policies\state-policy.json') },
+    @{ Name = 'dukaflow-cicd'; Path = (Join-Path $repoRoot 'infrastructure\policies\cicd-policy.json') }
   )
 
   foreach ($policy in $policies) {

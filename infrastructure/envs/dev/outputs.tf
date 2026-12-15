@@ -57,3 +57,23 @@ output "s3_endpoint_id" {
   description = "S3 gateway endpoint id."
   value       = aws_vpc_endpoint.s3.id
 }
+
+output "app_url" {
+  description = "Public URL of the deployed application."
+  value       = "http://${module.compute.public_ip}:8080"
+}
+
+output "artifacts_bucket" {
+  description = "Bucket holding CI release bundles."
+  value       = aws_s3_bucket.artifacts.bucket
+}
+
+output "ecr_repository_urls" {
+  description = "ECR repository URLs keyed by image name."
+  value       = { for name, repo in aws_ecr_repository.app : name => repo.repository_url }
+}
+
+output "ci_role_arn" {
+  description = "Role GitHub Actions assumes through OIDC."
+  value       = aws_iam_role.ci.arn
+}

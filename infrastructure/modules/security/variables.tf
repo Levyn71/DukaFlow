@@ -24,3 +24,16 @@ variable "http_cidr" {
   type        = string
   default     = "0.0.0.0/0"
 }
+
+variable "app_port" {
+  description = "Port the deployed application listens on (0 disables the rule)."
+  type        = number
+  default     = 8080
+}
+
+variable "app_cidr" {
+  description = "CIDR allowed to reach the application port."
+  type        = string
+  default     = "0.0.0.0/0"
+}
+

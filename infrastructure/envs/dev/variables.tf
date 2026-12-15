@@ -49,3 +49,9 @@ variable "bucket_name" {
   description = "Globally unique S3 bucket name for assets."
   type        = string
 }
+
+variable "github_repository" {
+  description = "owner/repo allowed to assume the CI role through GitHub OIDC."
+  type        = string
+  default     = "Levyn71/DukaFlow"
+}

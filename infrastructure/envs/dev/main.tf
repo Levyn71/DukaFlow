@@ -13,6 +13,8 @@ module "security" {
   vpc_id    = module.network.vpc_id
   ssh_cidrs = var.ssh_cidrs
   http_cidr = var.http_cidr
+  app_port  = 8080
+  app_cidr  = "0.0.0.0/0"
 }
 
 module "compute" {
@@ -24,6 +26,27 @@ module "compute" {
   security_group_id = module.security.security_group_id
   root_volume_size  = var.root_volume_size
   public_key_path   = var.public_key_path
+
+  # ECR pull for image deploys; inline policy below covers artifacts + SSM parameters.
+  extra_policy_arns = ["arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryReadOnly"]
+
+  extra_inline_policy_json = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "ReadReleaseBundles"
+        Effect   = "Allow"
+        Action   = ["s3:GetObject"]
+        Resource = "${aws_s3_bucket.artifacts.arn}/*"
+      },
+      {
+        Sid      = "ReadAppParameters"
+        Effect   = "Allow"
+        Action   = ["ssm:GetParameter", "ssm:GetParameters", "ssm:GetParametersByPath"]
+        Resource = "arn:aws:ssm:${var.region}:${data.aws_caller_identity.current.account_id}:parameter/${var.project}/*"
+      }
+    ]
+  })
 }
 
 module "storage" {
@@ -51,6 +74,8 @@ resource "aws_vpc_endpoint" "s3" {
       Resource = [
         module.storage.bucket_arn,
         "${module.storage.bucket_arn}/*",
+        aws_s3_bucket.artifacts.arn,
+        "${aws_s3_bucket.artifacts.arn}/*",
       ]
     }]
   })

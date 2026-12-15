@@ -39,6 +39,21 @@ resource "aws_iam_role_policy_attachment" "ssm" {
   policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
 }
 
+resource "aws_iam_role_policy_attachment" "extra" {
+  for_each = toset(var.extra_policy_arns)
+
+  role       = aws_iam_role.vm.name
+  policy_arn = each.value
+}
+
+resource "aws_iam_role_policy" "extra" {
+  count = var.extra_inline_policy_json == "" ? 0 : 1
+
+  name   = "${var.project}-vm-runtime"
+  role   = aws_iam_role.vm.id
+  policy = var.extra_inline_policy_json
+}
+
 resource "aws_iam_instance_profile" "vm" {
   name = "${var.project}-vm-profile"
   role = aws_iam_role.vm.name
