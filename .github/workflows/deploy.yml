@@ -166,7 +166,8 @@ jobs:
                 "mkdir -p /opt/dukaflow",
                 "tar -xzf /tmp/bundle.tgz -C /opt/dukaflow",
                 "sed -i 's/\\r$//' /opt/dukaflow/remote-deploy.sh",
-                "setsid bash -c 'BUNDLE_S3=$BUNDLE ECR_REGISTRY=$ECR_REGISTRY AWS_REGION=$AWS_REGION bash /opt/dukaflow/remote-deploy.sh > /var/log/dukaflow-deploy.log 2>&1' < /dev/null > /dev/null 2>&1 &",
+                "systemctl reset-failed dukaflow-deploy 2>/dev/null || true",
+                "systemd-run --unit=dukaflow-deploy --collect --no-block --property=StandardOutput=append:/var/log/dukaflow-deploy.log --property=StandardError=append:/var/log/dukaflow-deploy.log /bin/bash -lc 'cd /opt/dukaflow && BUNDLE_S3=$BUNDLE ECR_REGISTRY=$ECR_REGISTRY AWS_REGION=$AWS_REGION bash remote-deploy.sh'",
                 "sleep 5",
                 "echo deploy_started"
               ]

@@ -1,6 +1,6 @@
 # Non-secret deployment values. Credentials come from the [dukaflow] profile.
 region        = "eu-north-1"
-instance_type = "t3.micro"
+instance_type = "t3.small"
 
 # CIDRs allowed to reach SSH (22 and 443). The carrier rotates addresses, so run
 # `npm run infra:ssh-cidr` to replace stale /32 entries with your current IP.
