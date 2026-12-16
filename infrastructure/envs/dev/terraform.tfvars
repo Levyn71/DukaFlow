@@ -8,6 +8,6 @@ instance_type = "t3.small"
 ssh_cidrs = ["197.156.190.0/24"]
 
 http_cidr        = "0.0.0.0/0"
-root_volume_size = 8
+root_volume_size = 20
 
 bucket_name = "dukaflow-assets-792065180212-eu-north-1"

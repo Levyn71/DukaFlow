@@ -33,6 +33,7 @@
         "ec2:StartInstances",
         "ec2:StopInstances",
         "ec2:ModifyInstanceAttribute",
+        "ec2:ModifyVolume",
         "ec2:ReplaceIamInstanceProfileAssociation",
         "ec2:CreateVpcEndpoint",
         "ec2:ModifyVpcEndpoint",
