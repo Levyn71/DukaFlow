@@ -1,0 +1,65 @@
+groups:
+  - name: slo
+    rules:
+      # SLO: 99% of API requests succeed (non-5xx), measured on a 30-day window.
+      # Error budget = 1% of requests. Multi-window burn-rate alerts (SRE workbook style):
+      # fast burn consumes the budget in hours, slow burn is a drift warning.
+      - record: dukaflow:http_error_ratio:1h
+        expr: |
+          sum(rate(dukaflow_http_requests_total{job="backend",status=~"5.."}[1h]))
+          /
+          clamp_min(sum(rate(dukaflow_http_requests_total{job="backend"}[1h])), 1e-9)
+
+      - record: dukaflow:http_error_ratio:5m
+        expr: |
+          sum(rate(dukaflow_http_requests_total{job="backend",status=~"5.."}[5m]))
+          /
+          clamp_min(sum(rate(dukaflow_http_requests_total{job="backend"}[5m])), 1e-9)
+
+      - alert: SloFastBurn
+        expr: dukaflow:http_error_ratio:1h > 0.02 and dukaflow:http_error_ratio:5m > 0.02
+        for: 5m
+        labels:
+          severity: critical
+          component: api
+        annotations:
+          summary: 'Burning the availability budget too fast'
+          description: 'More than 2% of API requests have failed over the last hour ({{ $value | humanizePercentage }}), which would exhaust a 1% monthly budget in under a day.'
+          runbook_url: 'https://github.com/Levyn71/DukaFlow/blob/main/docs/SRE.md#slofastburn'
+
+      - alert: SloSlowBurn
+        expr: dukaflow:http_error_ratio:1h > 0.005
+        for: 30m
+        labels:
+          severity: warning
+          component: api
+        annotations:
+          summary: 'Availability is drifting below its objective'
+          description: 'The hourly error ratio has stayed above 0.5% for 30 minutes (currently {{ $value | humanizePercentage }}). The 99% objective will be missed if this continues.'
+          runbook_url: 'https://github.com/Levyn71/DukaFlow/blob/main/docs/SRE.md#sloslowburn'
+
+      - alert: ApiLatencyP95High
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le) (rate(dukaflow_http_request_duration_seconds_bucket{job="backend"}[10m]))
+          ) > 0.8
+        for: 10m
+        labels:
+          severity: warning
+          component: api
+        annotations:
+          summary: 'API p95 latency above 800 ms'
+          description: '95th percentile request latency has exceeded the 800 ms objective for 10 minutes ({{ $value | humanizeDuration }}). Check database latency and host memory pressure.'
+          runbook_url: 'https://github.com/Levyn71/DukaFlow/blob/main/docs/SRE.md#apilatencyp95high'
+
+      - alert: ApiTrafficAbsent
+        expr: sum(rate(dukaflow_http_requests_total{job="backend"}[15m])) == 0
+        for: 30m
+        labels:
+          severity: info
+          component: api
+        annotations:
+          summary: 'No API traffic recorded for 30 minutes'
+          description: 'The API is up but has served no requests for 30 minutes. Expected only for an idle environment; otherwise the Nginx proxy or the dashboards are not being used.'
+          runbook_url: 'https://github.com/Levyn71/DukaFlow/blob/main/docs/SRE.md#apitrafficabsent'

@@ -1,0 +1,36 @@
+groups:
+  - name: containers
+    rules:
+      - alert: ContainerDown
+        expr: time() - container_last_seen{job="cadvisor",name=~"dukaflow-(backend|frontend|db)-1"} > 180
+        for: 2m
+        labels:
+          severity: critical
+          component: containers
+        annotations:
+          summary: 'Container {{ $labels.name }} has disappeared'
+          description: 'cAdvisor has not seen {{ $labels.name }} for more than 3 minutes. Check `docker ps` on the host; the restart policy should have brought it back.'
+          runbook_url: 'https://github.com/Levyn71/DukaFlow/blob/main/docs/SRE.md#containerdown'
+
+      - alert: ContainerRestarting
+        expr: changes(container_start_time_seconds{job="cadvisor",name=~"dukaflow-(backend|frontend|db)-1"}[15m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+          component: containers
+        annotations:
+          summary: 'Container {{ $labels.name }} restarted'
+          description: '{{ $labels.name }} restarted at least once in the last 15 minutes. A single restart after a deploy is expected; repeats indicate a crash loop or an OOM kill.'
+          runbook_url: 'https://github.com/Levyn71/DukaFlow/blob/main/docs/SRE.md#containerrestarting'
+
+      - alert: ContainerMemoryHigh
+        expr: |
+          container_memory_working_set_bytes{job="cadvisor",name=~"dukaflow-(backend|frontend|db)-1"} > 350 * 1024 * 1024
+        for: 15m
+        labels:
+          severity: warning
+          component: containers
+        annotations:
+          summary: 'Container {{ $labels.name }} above 350 MB'
+          description: 'Working set is {{ $value | humanize1024 }}B for 15 minutes. Baseline is ~50 MB; growth points at a leak or a large query result.'
+          runbook_url: 'https://github.com/Levyn71/DukaFlow/blob/main/docs/SRE.md#containermemoryhigh'

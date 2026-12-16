@@ -123,6 +123,8 @@ jobs:
           mkdir -p bundle
           cp docker-compose.prod.yml bundle/
           cp deploy/remote-deploy.sh bundle/
+          cp deploy/monitoring-setup.sh bundle/
+          cp -r deploy/monitoring bundle/monitoring
           {
             echo "BACKEND_IMAGE=$ECR_REGISTRY/dukaflow-backend:sha-$GITHUB_SHA"
             echo "FRONTEND_IMAGE=$ECR_REGISTRY/dukaflow-frontend:sha-$GITHUB_SHA"
@@ -166,6 +168,7 @@ jobs:
                 "mkdir -p /opt/dukaflow",
                 "tar -xzf /tmp/bundle.tgz -C /opt/dukaflow",
                 "sed -i 's/\\r$//' /opt/dukaflow/remote-deploy.sh",
+                "sed -i 's/\\r$//' /opt/dukaflow/monitoring-setup.sh",
                 "systemctl reset-failed dukaflow-deploy 2>/dev/null || true",
                 "systemd-run --unit=dukaflow-deploy --collect --no-block --property=StandardOutput=append:/var/log/dukaflow-deploy.log --property=StandardError=append:/var/log/dukaflow-deploy.log /bin/bash -lc 'cd /opt/dukaflow && BUNDLE_S3=$BUNDLE ECR_REGISTRY=$ECR_REGISTRY AWS_REGION=$AWS_REGION bash remote-deploy.sh'",
                 "sleep 5",

@@ -83,3 +83,33 @@ jobs:
 
       - name: Build frontend image
         run: docker build -t dukaflow-frontend:ci ./frontend
+
+  monitoring:
+    name: Monitoring configuration
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate Prometheus rules
+        run: |
+          docker run --rm -v "$PWD/deploy/monitoring/prometheus:/etc/prometheus:ro" \
+            --entrypoint /bin/sh prom/prometheus:v2.55.1 \
+            -c 'promtool check rules /etc/prometheus/rules/*.yml'
+
+      - name: Validate Alertmanager config (with a placeholder webhook)
+        run: |
+          set -euo pipefail
+          sed "s|__SLACK_API_URL__|http://127.0.0.1:9/ci-placeholder|" \
+            deploy/monitoring/alertmanager/alertmanager.yml.tpl > /tmp/alertmanager.yml
+          docker run --rm -v /tmp/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro \
+            --entrypoint /bin/amtool prom/alertmanager:v0.27.0 \
+            check-config /etc/alertmanager/alertmanager.yml
+
+      - name: Validate compose file and dashboards
+        run: |
+          set -euo pipefail
+          docker compose -f deploy/monitoring/docker-compose.monitoring.yml config --quiet
+          for file in deploy/monitoring/grafana/dashboards/*.json; do
+            jq -e '.panels | length > 0' "$file" > /dev/null
+            echo "ok $file"
+          done

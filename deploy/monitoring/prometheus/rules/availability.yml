@@ -1,0 +1,66 @@
+groups:
+  - name: availability
+    rules:
+      - alert: BackendDown
+        expr: up{job="backend"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          component: api
+        annotations:
+          summary: 'API is down (Prometheus cannot scrape it)'
+          description: 'up{job="backend"} has been 0 for 2 minutes on {{ $labels.instance }}. Users cannot use the application.'
+          runbook_url: 'https://github.com/Levyn71/DukaFlow/blob/main/docs/SRE.md#backenddown'
+
+      - alert: EndpointProbeFailing
+        expr: probe_success{job="blackbox"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          component: edge
+        annotations:
+          summary: '{{ $labels.instance }} is not answering'
+          description: 'The blackbox probe through Nginx has failed for 2 minutes, so the SPA or /api/health is unreachable from inside the VM.'
+          runbook_url: 'https://github.com/Levyn71/DukaFlow/blob/main/docs/SRE.md#endpointprobefailing'
+
+      - alert: DatabaseDown
+        expr: dukaflow_db_up == 0
+        for: 1m
+        labels:
+          severity: critical
+          component: database
+        annotations:
+          summary: 'PostgreSQL is unreachable from the API'
+          description: '/api/health is failing its SELECT 1 probe. Check the db container, disk space and credentials before restarting the API.'
+          runbook_url: 'https://github.com/Levyn71/DukaFlow/blob/main/docs/SRE.md#databasedown'
+
+      - alert: DatabaseSlow
+        expr: dukaflow_db_query_duration_seconds > 0.25
+        for: 10m
+        labels:
+          severity: warning
+          component: database
+        annotations:
+          summary: 'Database probe latency above 250 ms'
+          description: 'SELECT 1 has taken more than 250 ms for 10 minutes ({{ $value | humanizeDuration }}). Usually contention, a long-running query or a swapping host.'
+          runbook_url: 'https://github.com/Levyn71/DukaFlow/blob/main/docs/SRE.md#databaseslow'
+
+      - alert: TargetMissing
+        expr: up{job=~"node|cadvisor"} == 0
+        for: 5m
+        labels:
+          severity: warning
+          component: monitoring
+        annotations:
+          summary: 'Exporter {{ $labels.job }} is not scrapable'
+          description: 'Metrics from {{ $labels.job }} have been missing for 5 minutes, so host/container alerts cannot fire.'
+          runbook_url: 'https://github.com/Levyn71/DukaFlow/blob/main/docs/SRE.md#targetmissing'
+
+      - alert: Watchdog
+        expr: vector(1)
+        labels:
+          severity: none
+          component: monitoring
+        annotations:
+          summary: 'Alerting pipeline is alive'
+          description: 'Always firing by design. It is routed to a null receiver and proves that rule evaluation and Alertmanager routing work.'

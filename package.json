@@ -17,6 +17,8 @@
     "infra:ssh-cidr": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/refresh-ssh-cidr.ps1",
     "infra:aws-profile": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup-aws-profile.ps1",
     "infra:s3-demo": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/s3-demo.ps1",
+    "monitor:secrets": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup-monitoring-secrets.ps1",
+    "monitor:tunnel": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/monitor-tunnel.ps1",
     "dev:backend": "npm --prefix backend run dev",
     "dev:frontend": "npm --prefix frontend run dev",
     "build": "npm --prefix backend run build && npm --prefix frontend run build",

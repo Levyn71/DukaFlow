@@ -1,0 +1,66 @@
+groups:
+  - name: host
+    rules:
+      - alert: HostDiskWillFillIn4h
+        expr: |
+          (1 - node_filesystem_avail_bytes{job="node",mountpoint="/",fstype=~"ext4|xfs"}
+               / node_filesystem_size_bytes{job="node",mountpoint="/",fstype=~"ext4|xfs"}) > 0.70
+          and
+          predict_linear(node_filesystem_avail_bytes{job="node",mountpoint="/",fstype=~"ext4|xfs"}[6h], 4 * 3600) < 0
+        for: 15m
+        labels:
+          severity: critical
+          component: host
+        annotations:
+          summary: 'Root filesystem will be full within 4 hours'
+          description: 'Disk usage is above 70% and trending to zero free space on {{ $labels.instance }}. Docker pulls and PostgreSQL writes will fail; free space or grow the volume (docs/SRE.md#hostdiskwillfillin4h).'
+          runbook_url: 'https://github.com/Levyn71/DukaFlow/blob/main/docs/SRE.md#hostdiskwillfillin4h'
+
+      - alert: HostDiskLow
+        expr: |
+          (node_filesystem_avail_bytes{job="node",mountpoint="/",fstype=~"ext4|xfs"}
+           / node_filesystem_size_bytes{job="node",mountpoint="/",fstype=~"ext4|xfs"}) < 0.15
+        for: 10m
+        labels:
+          severity: warning
+          component: host
+        annotations:
+          summary: 'Root filesystem below 15% free'
+          description: 'Only {{ $value | humanizePercentage }} of the root volume is free. Image pulls need roughly 2.5 GB of headroom.'
+          runbook_url: 'https://github.com/Levyn71/DukaFlow/blob/main/docs/SRE.md#hostdisklow'
+
+      - alert: HostMemoryHigh
+        expr: |
+          (1 - node_memory_MemAvailable_bytes{job="node"} / node_memory_MemTotal_bytes{job="node"}) > 0.92
+        for: 10m
+        labels:
+          severity: warning
+          component: host
+        annotations:
+          summary: 'Host memory above 92% used'
+          description: 'Available memory has been below 8% for 10 minutes ({{ $value | humanizePercentage }} used). On a 2 GB instance this precedes OOM kills; check container memory before adding workloads.'
+          runbook_url: 'https://github.com/Levyn71/DukaFlow/blob/main/docs/SRE.md#hostmemoryhigh'
+
+      - alert: HostSwapInUse
+        expr: |
+          (node_memory_SwapTotal_bytes{job="node"} - node_memory_SwapFree_bytes{job="node"}) > 256 * 1024 * 1024
+        for: 15m
+        labels:
+          severity: warning
+          component: host
+        annotations:
+          summary: 'More than 256 MB swapped out'
+          description: 'The host has been using swap for 15 minutes, so the working set no longer fits in RAM. Latency will rise before anything fails.'
+          runbook_url: 'https://github.com/Levyn71/DukaFlow/blob/main/docs/SRE.md#hostswapinuse'
+
+      - alert: HostLoadHigh
+        expr: |
+          node_load1{job="node"} > 1.5 * count(node_cpu_seconds_total{job="node",mode="idle"})
+        for: 15m
+        labels:
+          severity: info
+          component: host
+        annotations:
+          summary: 'Sustained load above 1.5x CPU count'
+          description: 'Load average {{ $value }} on a 2 vCPU burstable instance for 15 minutes. Check CPU credit balance if the API is also slow.'
+          runbook_url: 'https://github.com/Levyn71/DukaFlow/blob/main/docs/SRE.md#hostloadhigh'

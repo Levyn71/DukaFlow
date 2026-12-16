@@ -51,12 +51,28 @@ for i in $(seq 1 30); do
     curl -fsS "http://127.0.0.1:${FRONTEND_PORT:-8080}/api/health"
     echo
     docker image prune -f >/dev/null
-    exit 0
+    MONITORING_OK=1
+    break
   fi
   sleep 4
 done
 
-echo "health check failed"
-$COMPOSE ps
-$COMPOSE logs --tail 50 backend
-exit 1
+if [ "${MONITORING_OK:-0}" -ne 1 ]; then
+  echo "health check failed"
+  $COMPOSE ps
+  $COMPOSE logs --tail 50 backend
+  exit 1
+fi
+
+# Observability must never block a release: the app is already healthy at this point,
+# so a monitoring failure is reported and the deploy still succeeds.
+if [ -f monitoring-setup.sh ] && [ -d monitoring ]; then
+  echo "== monitoring stack (non-fatal)"
+  if bash monitoring-setup.sh; then
+    echo "monitoring ok"
+  else
+    echo "WARNING: monitoring setup failed; the application is unaffected"
+  fi
+fi
+
+exit 0

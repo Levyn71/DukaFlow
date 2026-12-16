@@ -6,6 +6,7 @@ import { pinoHttp } from 'pino-http';
 
 import { env } from './config/env.js';
 import { logger } from './config/logger.js';
+import { observeHttpMetrics, renderMetrics } from './config/metrics.js';
 import { checkDatabaseHealth } from './config/prisma.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { notFoundHandler } from './middleware/notFound.js';
@@ -37,6 +38,15 @@ export function buildApp() {
       },
     }),
   );
+
+  app.use(observeHttpMetrics);
+
+  // Scraped by Prometheus inside the compose network; never exposed through Nginx.
+  app.get('/metrics', async (_req, res) => {
+    const { body, contentType } = await renderMetrics();
+    res.setHeader('Content-Type', contentType);
+    res.send(body);
+  });
 
   app.get('/api/health', async (_req, res) => {
     const database = await checkDatabaseHealth();

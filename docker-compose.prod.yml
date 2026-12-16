@@ -41,6 +41,8 @@ services:
       PORT: 5050
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:8080}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      # Surfaced as dukaflow_build_info{version} so dashboards show the release.
+      RELEASE_SHA: ${RELEASE_SHA:-unknown}
     depends_on:
       db:
         condition: service_healthy
