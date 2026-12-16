@@ -84,6 +84,6 @@ the highest-value next addition, listed in the outstanding tasks.
 ## CI
 
 `.github/workflows/ci.yml` starts a `postgres:19` service, runs backend install → generate → lint →
-build → test, then frontend install → lint → build, and finally builds both Docker images. The
-workflow has not been executed (no GitHub remote configured); the file mirrors the local commands
-verified here.
+build → test, then frontend install → lint → build, and finally builds both Docker images. It runs on
+every push to `main` and on pull requests, and has passed on GitHub. Deployment is a separate workflow
+(`deploy.yml`, documented in [CICD.md](CICD.md)).

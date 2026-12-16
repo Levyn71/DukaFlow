@@ -16,7 +16,7 @@ infrastructure/
 │   ├── security/   security group with dynamic SSH CIDRs
 │   ├── compute/    ami lookup · key pair · iam role/profile · instance · eip · cloud-init
 │   └── storage/    bucket · PAB · ownership · SSE · versioning · lifecycle · TLS policy
-├── envs/dev/       main.tf (wiring + endpoint + moved blocks), versions, variables, tfvars, backend
+├── envs/dev/       main.tf (wiring + moved blocks), ecr.tf, ci-oidc.tf, artifacts.tf, variables, tfvars, backend
 ├── bootstrap/      state bucket + DynamoDB lock table
 └── policies/       dukaflow-deploy and dukaflow-state managed policies
 ```
@@ -41,9 +41,11 @@ makes each module independently testable.
 | `security` | `aws_security_group.web` |
 | `compute` | `aws_key_pair.vm`, `aws_iam_role.vm`, `aws_iam_role_policy_attachment.ssm`, `aws_iam_instance_profile.vm`, `aws_instance.vm`, `aws_eip.vm` (+ AMI data source) |
 | `storage` | `aws_s3_bucket.assets` plus ownership, public access block, encryption, versioning, lifecycle and policy |
-| `envs/dev` | `aws_vpc_endpoint.s3` |
+| `envs/dev` | `aws_ecr_repository.app` ×3 + lifecycle policies, `aws_s3_bucket.artifacts` (with PAB, ownership, SSE, versioning, lifecycle, policy), `aws_iam_openid_connect_provider.github`, `aws_iam_role.ci` + managed policy attachments, ECR/artifact permissions on the instance role |
 
-20 managed resources plus 2 data sources = 22 state entries.
+43 state entries (40 managed resources plus 3 data sources). The
+`aws_vpc_endpoint.s3` created in task 4 was **destroyed in task 6**: its bucket-scoped policy returned
+`403` for ECR's AWS-owned layer bucket, breaking `docker pull`.
 
 ## 4. Dependencies
 
@@ -70,9 +72,6 @@ graph TD
   BUCKET --> VER[versioning]
   BUCKET --> LIFE[lifecycle]
   PAB --> POLICY[bucket_policy]
-  VPC --> VPCE[aws_vpc_endpoint.s3]
-  RT --> VPCE
-  BUCKET --> VPCE
 ```
 
 Three dependency styles are in use:
@@ -82,8 +81,9 @@ Three dependency styles are in use:
 2. **Explicit `depends_on`** where no attribute is referenced but order still matters:
    `aws_instance.vm` waits for the instance profile; `aws_s3_bucket_policy` waits for the public
    access block (AWS rejects a policy that could widen access while the PAB is absent).
-3. **Cross-module wiring** in `envs/dev`. The gateway endpoint takes `vpc_id` and `route_table_id`
-   from `network` and `bucket_arn` from `storage` — one resource proving three module boundaries.
+3. **Cross-module wiring** in `envs/dev`. The security group id flows into `compute`, and the storage
+   bucket ARN into both the S3 demo script and the instance role policy — each one proves a module
+   boundary that a flat root would have hidden.
 
 The graph is committed as `docs/diagrams/infrastructure.dot` (`terraform graph`); render with
 `dot -Tsvg infrastructure.dot -o infrastructure.svg`.
@@ -140,15 +140,15 @@ cd infrastructure/envs/dev
 terraform fmt -check -recursive
 terraform validate
 terraform plan           # No changes
-terraform state list     # 22 entries
-terraform output         # instance, IP, SG, bucket, endpoint
+terraform state list     # 43 entries
+terraform output         # instance, IP, app_url, buckets, ECR URLs, ci_role_arn
 terraform graph          # DOT graph
 ```
 
 ## 8. Cost and teardown
 
-Roughly €10–14/month (`t3.micro`, 8 GB gp3, Elastic IP); the state bucket/table and gateway endpoint
-cost cents at this size.
+Roughly €14–18/month (`t3.small`, 20 GB gp3, Elastic IP); the state bucket/table, artifacts bucket and
+ECR storage cost cents at this size.
 
 ```powershell
 cd infrastructure/envs/dev

@@ -52,7 +52,8 @@ backend/        Express API, Prisma schema & migrations, seed, tests
 frontend/       React SPA (pages, components, hooks, services, schemas)
 scripts/        PowerShell helpers (environment + database provisioning)
 docs/           Architecture, database, API, setup, testing, DevOps documents
-infrastructure/ Cloud-deployment notes (nothing provisioned)
+infrastructure/ Terraform: VM, network, security group, buckets, ECR, CI OIDC role
+deploy/         VM bootstrap and the deploy script that runs on the instance
 ```
 
 ---
@@ -158,30 +159,56 @@ through the Nginx proxy, and login/dashboard work with seeded data. See
 
 ## Cloud VM (assessment task)
 
-A single Ubuntu 24.04 VM with an Elastic IP serves a branding page; it is separate from the Docker
-stack above.
+A single Ubuntu 24.04 VM with an Elastic IP serves the branding page on port 80 and the containerised
+application on port 8080.
 
 | Item | Value |
 | --- | --- |
-| Instance | `i-0bb1a9a6c1da0bc32` — `t3.micro`, Ubuntu 24.04.5 LTS, `eu-north-1a` |
-| Elastic IP | `51.21.136.85` → <http://51.21.136.85> |
+| Instance | `i-0dd240e80ee4a50d5` — `t3.small`, 20 GB root volume, Ubuntu 24.04.5 LTS, `eu-north-1a` |
+| Elastic IP | `51.21.136.85` → app on <http://51.21.136.85:8080>, branding page on <http://51.21.136.85> |
 | SSH | `ssh -p 443 -i ~/.ssh/dukaflow-vm ubuntu@51.21.136.85` (this ISP blocks outbound 22; use `-p 22` elsewhere) |
 | Provisioning | Terraform in [`infrastructure/envs/dev`](infrastructure/envs/dev) (modules + S3 backend) + cloud-init |
+| Runtime | Docker 29.10.2 + Compose 5.8.1, 4 GB swap, `/opt/dukaflow/.env` from SSM Parameter Store |
 | Rotating IP | `npm run infra:ssh-cidr` refreshes the allow-list with your current public IP |
 
 `terraform destroy` in `infrastructure/envs/dev` removes the instance and releases the IP.
 
 ## Cloud storage (assessment task)
 
-A private, versioned S3 bucket plus an S3 gateway VPC endpoint:
+A private, versioned S3 bucket for uploads, plus a second bucket that stores deploy bundles:
 
 | Item | Value |
 | --- | --- |
 | Bucket | `dukaflow-assets-792065180212-eu-north-1` |
 | Access | private (public access blocked, ACLs disabled, TLS-only policy); reads via IAM or a 300 s presigned URL |
 | Encryption | SSE-S3 AES256, bucket key enabled |
-| Features | versioning, lifecycle (abort 7 d / expire noncurrent 30 d), gateway endpoint `vpce-0de3187c6fae77cb3` |
+| Features | versioning, lifecycle (abort 7 d / expire noncurrent 30 d) |
 | Demo | `npm run infra:s3-demo` — uploads, reads metadata, presigns, proves anonymous 403, shows versions, downloads |
+
+Deploy bundles live in `dukaflow-artifacts-792065180212-eu-north-1` (private, versioned, objects
+expire after 30 days). The S3 gateway VPC endpoint that once fronted these buckets was **removed**:
+ECR pulls its layers from an AWS-owned bucket, so an endpoint scoped to our own buckets broke
+`docker pull` with `403 Forbidden`.
+
+## CI/CD (assessment task)
+
+`push` to `main` (or a manual dispatch) runs `.github/workflows/deploy.yml`:
+
+```
+test  →  build  →  deploy  →  smoke
+```
+
+- **build** assumes the `dukaflow-ci` IAM role through GitHub OIDC — no AWS keys are stored in the
+  repo — then builds three images, pushes them to ECR with tag `sha-<sha>`, and uploads a
+  self-contained bundle (compose file, `release.env`, `remote-deploy.sh`) to S3.
+- **deploy** sends an SSM command to the VM; the host pulls from ECR, runs migrations, restarts the
+  stack and prunes. No inbound SSH is required from CI.
+- **smoke** requests `/api/health` on the Elastic IP and fails the workflow if it is not healthy.
+
+Verified: run [`49821853789`](https://github.com/Levyn71/DukaFlow/actions/runs/49821853789) —
+**success**, 5 m 23 s. The live app is at <http://51.21.136.85:8080> where `/api/health` reports
+`status: ok` and `database: up`. Full contract, IAM matrix and constraints:
+[docs/CICD.md](docs/CICD.md).
 
 ---
 
@@ -196,5 +223,8 @@ A private, versioned S3 bucket plus an S3 gateway VPC endpoint:
   5440 fallback if that password is unavailable.
 - Docker: both images build and the full Compose stack runs (verified 2026-12-13 — db/backend/frontend
   healthy, migrate exit 0, SPA + proxied API accessible on port 8080).
-- AWS: one VM deployed 2026-12-14 (`eu-north-1`) with nginx, UFW and cloud-init; verified over SSH and
-  HTTP. No monitoring stack, RDS or S3 resources exist.
+- AWS (`eu-north-1`, dev environment only): one VM, three ECR repositories, two S3 buckets, a GitHub
+  OIDC role and 15 SSM parameters. `push` to `main` builds, publishes and deploys automatically, and
+  the pipeline was verified end-to-end on 2026-12-16 (run `49821853789`, **success**); the app answers
+  on <http://51.21.136.85:8080>. No monitoring stack, RDS instance or autoscaling: the stack is a
+  single VM with no headroom, and `terraform apply` is run manually (no drift detection).

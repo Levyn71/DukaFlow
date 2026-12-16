@@ -153,8 +153,8 @@ to that database and truncates tables between tests — never against developmen
 
 ## 10. Docker
 
-Docker Desktop is **not installed on the development machine**, so this workflow is documented but
-was not executed here:
+Docker Desktop is installed on the development machine (start it before running Compose) and the flow
+below has been run end-to-end — see `DEVOPS_DEPLOYMENT.md` for the recorded output.
 
 ```powershell
 Copy-Item .env.example .env    # fill in POSTGRES_PASSWORD, JWT_SECRET, SEED_* values

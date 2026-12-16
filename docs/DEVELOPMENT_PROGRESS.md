@@ -4,7 +4,7 @@ This file is the running record of what has been completed, what was verified, a
 still pending. It is updated at the end of every phase. Nothing here claims a result that was
 not actually observed.
 
-Last updated: 2026-12-14
+Last updated: 2026-12-16
 
 ---
 
@@ -16,8 +16,8 @@ Last updated: 2026-12-14
 | Node / npm | v25.2.1 / 11.12.0 |
 | Git | 2.53.0 (user configured) |
 | PostgreSQL | Shared PostgreSQL 19 service on `127.0.0.1:5433` — `dukaflow_dev` / `dukaflow_test`, role `dukaflow` (project-local 5440 fallback stopped) |
-| Docker | Docker Desktop 29.10.1, Compose v5.8.1 (linux/amd64) — images built and stack verified 2026-12-13 |
-| AWS | EC2 `i-0bb1a9a6c1da0bc32` (Ubuntu 24.04.5, `t3.micro`) + EIP `51.21.136.85` in `eu-north-1` — deployed 2026-12-14 |
+| Docker | Docker Desktop 29.10.1, Compose v5.8.1 (linux/amd64) — local images built and stack verified 2026-12-13; VM runs 29.10.2 |
+| AWS | EC2 `i-0dd240e80ee4a50d5` (Ubuntu 24.04.5, `t3.small`, 20 GB) + EIP `51.21.136.85` in `eu-north-1` — app live on port 8080 since 2026-12-16 |
 | API port | 5050 (port 5000 is occupied by TunnelBear on this machine) |
 | Web port | 5173 |
 
@@ -101,6 +101,7 @@ Last updated: 2026-12-14
 - [x] cloud-init bootstrap: nginx + branded landing page, UFW (22/80/443), fail2ban, SSH hardening
 - [x] `terraform init` / `fmt -check` / `validate` / `plan` / `apply` — 13 resources, exit 0
 - [x] Instance `i-0bb1a9a6c1da0bc32` (Ubuntu 24.04.5, `t3.micro`, `eu-north-1a`), EIP `51.21.136.85`
+      — replaced twice during Phase 10 (see there); the EIP is unchanged
 - [x] SSH verified from this host on port 443 (`ssh -p 443 … whoami` → `ubuntu`, exit 0)
 - [x] HTTP landing page verified: `200`, 5239 bytes, `<title>DukaFlow — Deployed on AWS</title>`
 - [x] UFW active (deny inbound, allow 22/80/443) and fail2ban `sshd` jail running
@@ -117,6 +118,7 @@ Last updated: 2026-12-14
 - [x] Private, versioned S3 bucket `dukaflow-assets-792065180212-eu-north-1` (SSE-S3, TLS-only policy)
 - [x] Block Public Access 4/4, `BucketOwnerEnforced`, lifecycle rules (abort 7 d, noncurrent 30 d)
 - [x] S3 gateway VPC endpoint `vpce-0de3187c6fae77cb3` on the public route table, scoped to the bucket
+      — **removed in Phase 10**: it starved ECR layer downloads (`403` on the AWS-owned layer bucket)
 - [x] IAM moved from inline policy to managed `dukaflow-deploy` (inline exceeded the 2 KB limit)
 - [x] `npm run infra:s3-demo` — upload, metadata, presign, anonymous 403, versions, CLI download: all PASS
 
@@ -136,6 +138,26 @@ Last updated: 2026-12-14
 - [x] README, PROJECT_OVERVIEW, ARCHITECTURE, DATABASE_DESIGN, API_DOCUMENTATION, SETUP_GUIDE,
       TESTING, DEVOPS_DEPLOYMENT, infrastructure/README
 - [x] Final test results recorded above (40 passing) and in `docs/TESTING.md`
+
+## Phase 10 — CI/CD pipeline with cloud integration (task 6)
+
+- [x] `.github/workflows/deploy.yml`: `test` → `build` (OIDC → ECR → S3 bundle) → `deploy` → `smoke`
+- [x] OIDC role `dukaflow-ci` trusted on the immutable subject
+      `repo:Levyn71@155788670/DukaFlow@1495149826` for `refs/heads/main` and `environment:production`
+- [x] Three images published per commit (`backend`, `frontend`, `migrate`, tag `sha-<sha>`) and a
+      self-contained bundle at `s3://dukaflow-artifacts-…/releases/<sha>/bundle.tgz`
+- [x] Deploy through SSM `send-command` only — no inbound SSH key in CI. The command hands the work to
+      `systemd-run --unit=dukaflow-deploy --collect --no-block` so the SSM invocation returns instead
+      of being cut off by the 1-hour document limit
+- [x] VM runtime (Docker 29.10.2, Compose 5.8.1, 4 GB swap, `/opt/dukaflow/.env` from SSM
+      Parameter Store) provisioned by `deploy/vm-bootstrap.sh` via SSM
+- [x] Disk sizing root-caused: 8 GB volume → `no space left on device` extracting layers; raised to
+      20 GB (`root_volume_size`) and verified with `df -h`
+- [x] Instance right-sized `t3.micro` → `t3.small` after the SSM worker was OOM-killed mid-pull
+- [x] Run `49821853789` — **success**, 5 m 23 s: build, push, deploy, migration, health check
+- [x] Live: <http://51.21.136.85:8080> serves the SPA; `/api/health` →
+      `{"data":{"status":"ok","uptimeSeconds":75,"database":"up","databaseLatencyMs":1}}`
+- [x] Pipeline contract documented in `docs/CICD.md` (including the SSH-free deploy and rollback path)
 
 ## Commands verified on this machine
 
@@ -178,6 +200,12 @@ Last updated: 2026-12-14
 | `get-public-access-block` / `get-bucket-encryption` | 4× `true`; `AES256`, `BucketKeyEnabled: true` |
 | `get-bucket-versioning` / `list-object-versions` | `Enabled`; 3 versions after overwrites |
 | PowerShell AST parse of both scripts | No syntax errors |
+| `gh workflow run deploy.yml` → `gh run list` | Run `49821853789`, `completed` / `success`, 5 m 23 s |
+| `gh run view 49821853789 --json jobs` | All four jobs `success`: Lint/build/test, Build images and publish bundle, Deploy to EC2, Smoke test |
+| `GET http://51.21.136.85:8080` | `200`; `<title>DukaFlow — Take Control of Your Stock</title>` |
+| `GET http://51.21.136.85:8080/api/health` | `status: ok`, `database: up` (`databaseLatencyMs: 1`) |
+| `terraform state list` (after task 6) | 43 entries (40 managed + 3 data sources) |
+| `gh run view` head SHA | `8e2f676` — the commit currently on `main` |
 
 ## Known constraints
 
@@ -186,10 +214,13 @@ Last updated: 2026-12-14
   an isolated 5440 fallback if those credentials are ever unavailable.
 - Containers verified on this machine; PostgreSQL 18+ images require the volume at
   `/var/lib/postgresql` (documented in DEVOPS_DEPLOYMENT.md).
-- **Cloud:** one AWS VM in `eu-north-1` exists (see Phase 6). It is a demo/assessment resource, not a
-  production deployment; AWS CLI credentials came from `aws login` (root console session), so switch
-  to IAM Identity Center before repeatable use. Run `terraform destroy` in `infrastructure/envs/dev`
-  to stop the charges.
+- **Cloud:** one AWS VM in `eu-north-1` exists (see Phases 6 and 10), running the Docker stack behind
+  the Elastic IP. It is a demo/assessment resource with **no headroom**: a single `t3.small`, a 20 GB
+  root volume and no second node, so a heavier workload or a full re-pull can still exhaust it.
+  `terraform apply` is manual (no drift detection in the pipeline). AWS CLI credentials came from
+  `aws login` (root console session), so switch to IAM Identity Center before repeatable use. Run
+  `terraform destroy` in `infrastructure/envs/dev` to stop the charges.
+
 - **Rotating admin IP:** the carrier changed the public address several times in one session. The
   allow-list accepts multiple CIDRs and `npm run infra:ssh-cidr` refreshes it with the current IP;
   without that, SSH (22/443) is blocked while HTTP keeps working.

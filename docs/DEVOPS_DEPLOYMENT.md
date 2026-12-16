@@ -5,9 +5,10 @@
 | Area | State |
 | --- | --- |
 | Container images | **Verified 2026-12-13** — both images build and the full stack runs: `docker compose ps` shows db/backend/frontend healthy and migrate exited 0; SPA and `/api` work through Nginx. |
-| CI pipeline | `.github/workflows/ci.yml` written to run lint/build/test plus image builds. Not executed (no GitHub remote configured). |
-| AWS | **Verified 2026-12-14** — one Ubuntu 24.04 EC2 instance (`i-0bb1a9a6c1da0bc32`, `t3.micro`, `eu-north-1a`) with an Elastic IP, provisioned by Terraform from `infrastructure/envs/dev`. Serves a landing page on port 80; SSH on 22/443 from the admin CIDR only. |
-| Terraform | Modular stack (`modules/{network,security,compute,storage}` + `envs/dev`): 22 resources, `terraform plan` → No changes. State lives in S3 (`dukaflow-tfstate-…`) with DynamoDB locking. |
+| CI pipeline | `.github/workflows/ci.yml` runs lint/build/test plus image builds on every push; it has run green on GitHub. |
+| CD pipeline | **Verified 2026-12-16** — `.github/workflows/deploy.yml` (test → build → deploy → smoke) pushed images to ECR and deployed through SSM. Run `49821853789` finished `success` in 5 m 23 s; `/api/health` reports `status: ok`, `database: up`. Contract and constraints: `docs/CICD.md`. |
+| AWS | **Verified 2026-12-16** — one Ubuntu 24.04 EC2 instance (`i-0dd240e80ee4a50d5`, `t3.small`, 20 GB root volume, `eu-north-1a`) with an Elastic IP, provisioned by Terraform from `infrastructure/envs/dev`. Branding page on port 80, containerised app on 8080; SSH on 22/443 from the admin CIDR only. |
+| Terraform | Modular stack (`modules/{network,security,compute,storage}` + `envs/dev`): 43 resources in state, `terraform plan` → No changes. State lives in S3 (`dukaflow-tfstate-…`) with DynamoDB locking. |
 | Monitoring | Not deployed. Prometheus/Grafana are a documented next step, not a current capability. |
 
 Everything below is the intended path, written so it can be executed deliberately and verified at
@@ -113,16 +114,17 @@ preferable to silently starting with defaults.
 ## Cloud VM (task 3) — deployed and verified 2026-12-14
 
 Scope: a Linux VM with SSH, a firewall, a cloud-init bootstrap, a static IP and a running web
-server. It hosts a branding page, **not** the DukaFlow application.
+server. Port 80 keeps the branding page; the same host now runs the containerised DukaFlow stack on
+port 8080 (deployed by CI — see `docs/CICD.md`).
 
 | Requirement | Implementation | Evidence observed |
 | --- | --- | --- |
-| Linux VM | Ubuntu 24.04.5 LTS, `t3.micro`, `eu-north-1a` | `uname -a` → `Linux ip-10-20-1-45 7.0.0-1021-aws … x86_64` |
+| Linux VM | Ubuntu 24.04.5 LTS, `t3.small` (2 GB RAM, 20 GB gp3), `eu-north-1a` | `uname -a` → `Linux ip-10-20-1-45 7.0.0-1021-aws … x86_64`; instance replaced twice during task 6, see `docs/CICD.md` |
 | SSH access | ed25519 key `~/.ssh/dukaflow-vm`, password auth disabled, root login disabled | `ssh -p 443 … ubuntu@51.21.136.85 "whoami"` → `ubuntu`, exit 0 |
 | Security group | `sg-04ac153791594ae70`: 22 and 443 from every entry in `ssh_cidrs` (currently the carrier NAT range `197.156.190.0/24`), 80 from `0.0.0.0/0`, egress open | `describe-security-groups` output |
 | Firewall | UFW active, default deny inbound, allow 22/80/443; fail2ban `sshd` jail enabled | `ufw status verbose`, `fail2ban-client status sshd` |
 | cloud-init | `cloud-init.yaml.tpl` installs nginx/ufw/fail2ban/unattended-upgrades, writes the page, hardens SSH | `cloud-init status --long` → `done`, `errors: []`, marker `dukaflow cloud-init complete 2026-12-14T14:17:34Z` |
-| Static IP | Elastic IP `51.21.136.85` (`eipalloc-0340f8239da6fe5ce`) associated with the instance | `describe-addresses` shows instance `i-0bb1a9a6c1da0bc32` |
+| Static IP | Elastic IP `51.21.136.85` (`eipalloc-0340f8239da6fe5ce`) associated with the instance | `describe-addresses` shows instance `i-0dd240e80ee4a50d5` |
 | Web server | nginx 1.24.0 serving `/var/www/html/index.html` | `curl http://51.21.136.85` → `200`, 5239 bytes, `<title>DukaFlow — Deployed on AWS</title>` |
 
 Two findings worth recording:
@@ -161,8 +163,8 @@ npm run infra:aws-profile -- -Rotate            # new key, old key deactivated a
 | --- | --- | --- |
 | SSH, port 22 | `ssh -i ~/.ssh/dukaflow-vm ubuntu@51.21.136.85` | networks that allow outbound 22 |
 | SSH, port 443 | `ssh -p 443 -i ~/.ssh/dukaflow-vm ubuntu@51.21.136.85` | carriers that block 22 (this machine) |
-| SSM shell (no inbound port) | `aws ssm start-session --target i-0bb1a9a6c1da0bc32` | any network with HTTPS to AWS |
-| SSM one-off command | `aws ssm send-command --instance-ids i-0bb1a9a6c1da0bc32 --document-name AWS-RunShellScript --parameters 'commands=["uname -a"]'` | any network with HTTPS to AWS |
+| SSM shell (no inbound port) | `aws ssm start-session --target i-0dd240e80ee4a50d5` | any network with HTTPS to AWS |
+| SSM one-off command | `aws ssm send-command --instance-ids i-0dd240e80ee4a50d5 --document-name AWS-RunShellScript --parameters 'commands=["uname -a"]'` | any network with HTTPS to AWS |
 
 `SessionManagerPlugin` is installed locally and the agent reports `Online`. Interactive
 `start-session` needs a real terminal (it hung when driven from a piped shell), so automated
@@ -196,7 +198,7 @@ cd infrastructure/envs/dev; terraform destroy
 | Encryption | SSE-S3 `AES256`, bucket key enabled, SSE-C blocked | `head-object` → `sse=AES256`; `get-bucket-encryption` → `BucketKeyEnabled: true` |
 | Versioning | Enabled; overwrite produces a new version | `versions=3` after two demo runs (`list-object-versions`) |
 | Lifecycle | Abort incomplete multipart after 7 days, expire noncurrent versions after 30 | `get-bucket-lifecycle-configuration` shows both rules `Enabled` |
-| Networking | S3 **gateway** VPC endpoint (`vpce-0de3187c6fae77cb3`) on the public route table, policy limited to this bucket | `state=available`, `rt=[rtb-0ff58eabcec0165ec]` |
+| Networking | Instance reaches S3 through the internet gateway; the bucket-scoped gateway endpoint created in task 4 was **removed in task 6** because it blocked ECR layer downloads | `docker pull` failed with `403` from the AWS-owned `prod-eu-north-1-starport-layer-bucket` until the endpoint was deleted |
 
 ```powershell
 npm run infra:s3-demo        # upload → head → presign → anonymous 403 → versions → CLI download
@@ -228,10 +230,14 @@ All storage checks passed.
 Notes:
 
 - Access is **never public**: objects are read through IAM or a time-limited presigned URL. Anonymous access returning 403 is the intended result, not a failure.
-- The endpoint policy allows only this bucket, so the instance cannot reach other S3 buckets through the gateway endpoint.
-- Cost: a few KB of storage plus a handful of requests — well under $0.01/month; the gateway endpoint itself is free.
+- The gateway endpoint documented above no longer exists: ECR serves image layers from an AWS-owned bucket, so an endpoint scoped to our bucket produced `403 Forbidden` on every layer. Traffic now uses the internet gateway (see `docs/CICD.md`).
+- Cost: a few KB of storage plus a handful of requests — well under $0.01/month.
 
-## AWS deployment outline for the application (not executed)
+## AWS deployment as built (task 6)
+
+This outline was written before implementation. Steps 1–3 and 5 are live today: one instance running
+the Compose stack from ECR, deployed by CI over SSM. TLS, CloudFront and scheduled backups remain
+unimplemented — the app is served over plain HTTP on port 8080.
 
 Target: a single EC2 instance running Docker Compose, PostgreSQL on a volume (or RDS when budget
 allows), the SPA served by Nginx, and HTTPS terminated in front of the instance.
@@ -239,15 +245,15 @@ allows), the SPA served by Nginx, and HTTPS terminated in front of the instance.
 1. **Network** — VPC with a public subnet for the instance/ALB; security group allowing 80/443 from
    the internet and 22 only from an administrator IP. No inbound 5432/5050.
 2. **Compute** — Ubuntu 24.04 LTS EC2 instance (t3.small is sufficient for the MVP), Docker Engine
-   and Compose plugin, application cloned to `/opt/dukaflow`, `.env` written by the deploy step.
+   and Compose plugin, release bundle written to `/opt/dukaflow`, `.env` from SSM Parameter Store.
 3. **Database** — either the Postgres container with an EBS-backed volume (simplest) or RDS
    PostgreSQL 19 with automated backups and a restricted security group. The app only needs
    `DATABASE_URL`.
 4. **TLS** — Caddy or Nginx + Certbot on the instance, or an ALB with ACM. Set `COOKIE_SECURE=true`
    and `FRONTEND_URL` to the HTTPS origin.
-5. **Images** — push to Amazon ECR from GitHub Actions (`aws-actions/amazon-ecr-login`), then deploy
-   by pulling on the instance (`docker compose pull && docker compose up -d`). Keep migrations in
-   the one-off `migrate` service so the API never races the schema.
+5. **Images** — pushed to Amazon ECR by `.github/workflows/deploy.yml` (OIDC, no static keys) and
+   pulled on the instance by `deploy/remote-deploy.sh`, which runs the `migrate` service before
+   starting the API so the two never race the schema.
 6. **S3** — optional; the MVP stores only image URLs. A private bucket plus CloudFront would replace
    the current `imageUrl` text field if uploads become a requirement.
 7. **Backups** — nightly `pg_dump` to S3 with a lifecycle policy, plus EBS snapshots. Restore must be
@@ -262,7 +268,7 @@ infrastructure/
 │   ├── security/   security group (dynamic SSH CIDRs, HTTP)
 │   ├── compute/    AMI lookup, key pair, IAM role/profile, EC2, EIP, cloud-init
 │   └── storage/    assets bucket and its six configuration resources
-├── envs/dev/       module wiring, S3 gateway endpoint, outputs, backend config
+├── envs/dev/       module wiring, outputs, backend config, CI OIDC role, ECR
 ├── bootstrap/      state bucket + DynamoDB lock table (local state, run once)
 └── policies/       managed IAM policies for the deploy user
 ```
@@ -285,8 +291,11 @@ without explicit approval.
 3. installs frontend dependencies, lints and builds;
 4. builds both Docker images (no push).
 
-A follow-up deploy job would need repository secrets (prefer AWS OIDC over static keys), an ECR
-repository, and an EC2 host accessible via SSM. None is configured.
+A second workflow, `.github/workflows/deploy.yml`, does the deployment. It assumes a GitHub OIDC role
+(no stored AWS keys), pushes three images to ECR, uploads a release bundle to S3, sends an SSM command
+to the instance, and finally probes `/api/health` from the runner. First verified end-to-end on
+2026-12-16: run `49821853789`, `success`, 5 m 23 s. Full walkthrough, IAM matrix, rollback and the
+failure modes found on the way: `docs/CICD.md`.
 
 ## Observability
 

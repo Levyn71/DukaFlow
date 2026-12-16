@@ -42,7 +42,7 @@ if the repository is renamed or transferred, the IDs stay valid while the name c
 | `/opt/dukaflow/.env` | secrets from SSM Parameter Store (`/dukaflow/dev/*`), written by `deploy/vm-bootstrap.sh` |
 | `/opt/dukaflow/remote-deploy.sh` | pull → migrate → up → health check → prune |
 
-Docker Engine, the Compose plugin, a 2 GB swap file and the `.env` are provisioned once by
+Docker Engine, the Compose plugin, a 4 GB swap file and the `.env` are provisioned once by
 `deploy/vm-bootstrap.sh`, executed through SSM (so the instance is never replaced).
 
 Rollback: every release is tagged `sha-<commit>` and stored as `releases/<sha>/bundle.tgz`, so a
@@ -57,12 +57,51 @@ sourcing an older `release.env`.
 | `dukaflow-vm-role` (instance) | `AmazonSSMManagedInstanceCore`, `AmazonEC2ContainerRegistryReadOnly`, `s3:GetObject` on artifacts, `ssm:GetParameter(s)` on `/dukaflow/*` |
 | `dukaflow-deployer` (operator) | EC2/VPC/ECR/IAM/SSM/S3 scope in `infrastructure/policies/` |
 
+## Health contract
+
+```
+GET http://51.21.136.85:8080/api/health
+{"data":{"status":"ok","uptimeSeconds":75,"database":"up","databaseLatencyMs":1}}
+```
+
+The deploy script and the smoke job treat any 2xx through the frontend proxy as reachable; the
+payload's `database` field is what distinguishes "API up" from "API can reach Postgres".
+
+## Verified run
+
+| Item | Value |
+| --- | --- |
+| Workflow run | `49821853789` — `completed` / `success`, 5 m 23 s (2026-12-16) |
+| Images | `dukaflow-backend`, `dukaflow-frontend`, `dukaflow-migrate` tagged `sha-<sha>` in ECR |
+| Bundle | `s3://dukaflow-artifacts-792065180212-eu-north-1/releases/<sha>/bundle.tgz` |
+| Instance | `i-0dd240e80ee4a50d5` — `t3.small`, 20 GB root volume, EIP `51.21.136.85` |
+| Result | SPA on <http://51.21.136.85:8080> (`<title>DukaFlow — Take Control of Your Stock</title>`), `/api/health` → `status: ok`, `database: up` |
+
+`INSTANCE_ID` is a repository **variable**, not a hard-coded string: replacing the instance only
+requires updating the variable, no workflow edit.
+
 ## Known constraints (observed)
 
 - **S3 gateway endpoint policy must stay open** for ECR layer downloads: the layers live in an
   AWS-owned bucket (`prod-<region>-starport-layer-bucket`), so restricting the endpoint to our own
-  buckets breaks `docker pull` with `403 Forbidden`. This cost one failed deploy to discover.
-- The VM is `t3.micro` (909 MB RAM) with a 2 GB swap file; four containers fit, but there is no
-  headroom for a second stack.
-- First deploy pulls ~2.3 GB of images; later deploys pull only changed layers and prune after
+  buckets breaks `docker pull` with `403 Forbidden`. This cost one failed deploy to discover; the
+  gateway endpoint was removed from this stack as a result.
+- **Memory:** the VM is `t3.small` (1.9 GB). On `t3.micro` (909 MB) the SSM document worker was
+  OOM-killed mid-pull. `deploy/vm-bootstrap.sh` adds a 4 GB swap file; four containers fit, but
+  there is no headroom for a second stack.
+- **Disk:** images need ~2.5 GB on top of the OS. An 8 GB root volume fails layer extraction with
+  `no space left on device`, so `root_volume_size = 20` in `terraform.tfvars`. Growing an EBS volume
+  in place also requires extending the filesystem on the host:
+
+  ```bash
+  sudo growpart /dev/nvme0n1 1 && sudo resize2fs /dev/nvme0n1p1
+  ```
+- **Do not edit `cloud-init.yaml.tpl` casually:** `user_data_replace_on_change` is enabled, so any
+  edit replaces the instance (new id, `/opt/dukaflow` wiped, SSM target stale). Runtime changes
+  belong in `deploy/vm-bootstrap.sh` and are applied through SSM.
+- **Exported console credentials override the profile:** clear `AWS_ACCESS_KEY_ID`,
+  `AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN` before running Terraform with the `dukaflow`
+  profile, otherwise every call fails with `ExpiredToken`.
+- First deploy pulls ~1.5 GB of images; later deploys pull only changed layers and prune after
   success.
+
