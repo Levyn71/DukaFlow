@@ -16,10 +16,13 @@ ARG DATABASE_URL=postgresql://build:build@localhost:5432/build?schema=public
 ENV DATABASE_URL=$DATABASE_URL
 RUN npx prisma generate && npm run build
 
-# ---- Migration stage: runs `prisma migrate deploy` as a one-off service ----
-# Keeping the CLI here (instead of the runtime image) means the API image ships
-# without development tooling.
-FROM build AS migrate
+# ---- Migration stage: Prisma CLI + schema only, so the one-off image stays small.
+# (Previously inherited the full build stage, which pulled ~1.2 GB on a 1 GB VM.)
+FROM node:24-alpine AS migrate
+WORKDIR /app
+RUN npm install prisma@7.10.1 dotenv --no-save && npm cache clean --force
+COPY prisma ./prisma
+COPY prisma.config.ts ./
 CMD ["npx", "prisma", "migrate", "deploy"]
 
 # ---- Runtime stage: production dependencies only, non-root user ----

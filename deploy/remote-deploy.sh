@@ -38,6 +38,9 @@ done
 echo "== running migrations"
 $COMPOSE run --rm migrate
 
+echo "== freeing the one-shot migrate image"
+docker rmi "$MIGRATE_IMAGE" >/dev/null 2>&1 || true
+
 echo "== starting services"
 $COMPOSE up -d --remove-orphans
 

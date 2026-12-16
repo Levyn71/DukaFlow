@@ -6,9 +6,9 @@ REGION="${AWS_REGION:-eu-north-1}"
 PARAM_PREFIX="${PARAM_PREFIX:-/dukaflow/dev}"
 APP_DIR="${APP_DIR:-/opt/dukaflow}"
 
-echo "== swap (2 GB) if absent"
+echo "== swap (4 GB) if absent"
 if ! swapon --show | grep -q '/swapfile'; then
-  fallocate -l 2G /swapfile
+  fallocate -l 4G /swapfile
   chmod 600 /swapfile
   mkswap /swapfile
   swapon /swapfile
