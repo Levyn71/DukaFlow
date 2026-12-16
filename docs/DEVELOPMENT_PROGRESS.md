@@ -202,6 +202,9 @@ Last updated: 2026-12-16
 | PowerShell AST parse of both scripts | No syntax errors |
 | `gh workflow run deploy.yml` → `gh run list` | Run `49821853789`, `completed` / `success`, 5 m 23 s |
 | `gh run view 49821853789 --json jobs` | All four jobs `success`: Lint/build/test, Build images and publish bundle, Deploy to EC2, Smoke test |
+| `gh run view 49864713995 --json jobs` | Second run (docs commit) also all four jobs `success`, 4 m 08 s |
+| `docker ps` on the VM (via SSM) | backend and frontend run `…:sha-3017e684e4ac…` — the commit being documented |
+| `/var/log/dukaflow-deploy.log` | `health ok after 2 attempt(s)`; `{"status":"ok","database":"up","uptimeSeconds":10}` |
 | `GET http://51.21.136.85:8080` | `200`; `<title>DukaFlow — Take Control of Your Stock</title>` |
 | `GET http://51.21.136.85:8080/api/health` | `status: ok`, `database: up` (`databaseLatencyMs: 1`) |
 | `terraform state list` (after task 6) | 43 entries (40 managed + 3 data sources) |

@@ -65,13 +65,19 @@ GET http://51.21.136.85:8080/api/health
 ```
 
 The deploy script and the smoke job treat any 2xx through the frontend proxy as reachable; the
-payload's `database` field is what distinguishes "API up" from "API can reach Postgres".
+payload's `database` field is what distinguishes "API up" from "API can reach Postgres". The
+authoritative per-release check is the one on the host — `remote-deploy.sh` waits for health after
+`up -d` and writes the result to `/var/log/dukaflow-deploy.log`, e.g. `health ok after 2 attempt(s)`
+followed by `{"status":"ok","database":"up","uptimeSeconds":10}`. The `smoke` job that follows the
+`deploy` job can reach a container that is still being replaced, so treat it as a liveness probe, not
+as proof that the new tag is serving.
 
 ## Verified run
 
 | Item | Value |
 | --- | --- |
 | Workflow run | `49821853789` — `completed` / `success`, 5 m 23 s (2026-12-16) |
+| Second run | `49864713995` — `success`, 4 m 08 s, after the docs commit; `docker ps` on the host showed both app containers on `sha-3017e684…` |
 | Images | `dukaflow-backend`, `dukaflow-frontend`, `dukaflow-migrate` tagged `sha-<sha>` in ECR |
 | Bundle | `s3://dukaflow-artifacts-792065180212-eu-north-1/releases/<sha>/bundle.tgz` |
 | Instance | `i-0dd240e80ee4a50d5` — `t3.small`, 20 GB root volume, EIP `51.21.136.85` |
@@ -104,4 +110,8 @@ requires updating the variable, no workflow edit.
   profile, otherwise every call fails with `ExpiredToken`.
 - First deploy pulls ~1.5 GB of images; later deploys pull only changed layers and prune after
   success.
+- **`paths-ignore` did not suppress a docs-only push:** run `49864713995` was triggered by a commit
+  that touched only `.md` files, even though `docs/**` and `**/*.md` are listed. It rebuilt and
+  redeployed successfully, so the cost is CI minutes rather than correctness; switch to a `paths`
+  allowlist if that noise matters.
 
