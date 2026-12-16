@@ -53,11 +53,6 @@ output "bucket_arn" {
   value       = module.storage.bucket_arn
 }
 
-output "s3_endpoint_id" {
-  description = "S3 gateway endpoint id."
-  value       = aws_vpc_endpoint.s3.id
-}
-
 output "app_url" {
   description = "Public URL of the deployed application."
   value       = "http://${module.compute.public_ip}:8080"

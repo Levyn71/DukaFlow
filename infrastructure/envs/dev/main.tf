@@ -40,6 +40,12 @@ module "compute" {
         Resource = "${aws_s3_bucket.artifacts.arn}/*"
       },
       {
+        Sid      = "EcrLayerRead"
+        Effect   = "Allow"
+        Action   = ["s3:GetObject"]
+        Resource = ["arn:aws:s3:::prod-*-starport-layer-bucket/*"]
+      },
+      {
         Sid      = "ReadAppParameters"
         Effect   = "Allow"
         Action   = ["ssm:GetParameter", "ssm:GetParameters", "ssm:GetParametersByPath"]
@@ -56,17 +62,8 @@ module "storage" {
   bucket_name = var.bucket_name
 }
 
-# Gateway endpoint: the instance reaches S3 over the AWS backbone instead of the IGW.
-# No endpoint policy: ECR image layers live in an AWS-owned S3 bucket, so restricting the
-# endpoint to our own buckets blocks `docker pull` with 403s.
-resource "aws_vpc_endpoint" "s3" {
-  vpc_id            = module.network.vpc_id
-  service_name      = "com.amazonaws.${var.region}.s3"
-  vpc_endpoint_type = "Gateway"
-  route_table_ids   = [module.network.route_table_id]
-
-  tags = { Name = "${var.project}-s3-endpoint" }
-}
+# S3 gateway endpoint was removed: it broke ECR layer downloads (presigned URLs to an
+# AWS-owned bucket returned 403). The VM reaches S3 over the IGW instead.
 
 # Address moves: the stack was originally a flat root module. These blocks let
 # Terraform re-associate the existing resources instead of replacing them.

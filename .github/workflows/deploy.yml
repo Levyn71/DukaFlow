@@ -16,7 +16,7 @@ env:
   AWS_REGION: eu-north-1
   ECR_REGISTRY: 792065180212.dkr.ecr.eu-north-1.amazonaws.com
   ARTIFACT_BUCKET: dukaflow-artifacts-792065180212-eu-north-1
-  INSTANCE_ID: i-0bb1a9a6c1da0bc32
+  INSTANCE_ID: ${{ vars.INSTANCE_ID }}
   APP_URL: http://51.21.136.85:8080
 
 jobs:
