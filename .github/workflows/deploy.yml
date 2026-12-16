@@ -166,7 +166,9 @@ jobs:
                 "mkdir -p /opt/dukaflow",
                 "tar -xzf /tmp/bundle.tgz -C /opt/dukaflow",
                 "sed -i 's/\\r$//' /opt/dukaflow/remote-deploy.sh",
-                "BUNDLE_S3=$BUNDLE ECR_REGISTRY=$ECR_REGISTRY AWS_REGION=$AWS_REGION bash /opt/dukaflow/remote-deploy.sh"
+                "setsid bash -c 'BUNDLE_S3=$BUNDLE ECR_REGISTRY=$ECR_REGISTRY AWS_REGION=$AWS_REGION bash /opt/dukaflow/remote-deploy.sh > /var/log/dukaflow-deploy.log 2>&1' < /dev/null > /dev/null 2>&1 &",
+                "sleep 5",
+                "echo deploy_started"
               ]
             }
           }
@@ -194,13 +196,13 @@ jobs:
       - name: Application health
         run: |
           set -euo pipefail
-          for i in $(seq 1 12); do
+          for i in $(seq 1 40); do
             if curl -fsS "$APP_URL/api/health"; then
               echo
               echo "deployment healthy"
               exit 0
             fi
-            sleep 5
+            sleep 15
           done
           echo "health check failed"
           exit 1

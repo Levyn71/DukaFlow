@@ -28,8 +28,12 @@ aws ecr get-login-password --region "$AWS_REGION" \
 
 COMPOSE="docker compose --env-file .env --env-file release.env -f docker-compose.prod.yml"
 
-echo "== pulling images"
-$COMPOSE pull
+# 909 MB RAM: pull one image at a time so the SSM agent and containerd are not starved.
+export COMPOSE_PARALLEL_LIMIT=1
+for image in "$BACKEND_IMAGE" "$FRONTEND_IMAGE" "$MIGRATE_IMAGE"; do
+  echo "== pulling $image"
+  docker pull "$image"
+done
 
 echo "== running migrations"
 $COMPOSE run --rm migrate
