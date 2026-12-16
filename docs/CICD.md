@@ -110,8 +110,9 @@ requires updating the variable, no workflow edit.
   profile, otherwise every call fails with `ExpiredToken`.
 - First deploy pulls ~1.5 GB of images; later deploys pull only changed layers and prune after
   success.
-- **`paths-ignore` did not suppress a docs-only push:** run `49864713995` was triggered by a commit
-  that touched only `.md` files, even though `docs/**` and `**/*.md` are listed. It rebuilt and
-  redeployed successfully, so the cost is CI minutes rather than correctness; switch to a `paths`
-  allowlist if that noise matters.
+- **Path filters behave as expected, with one consequence to remember:** a docs-only push skips
+  `deploy.yml` (commits `6d4915e` and `9bca2a7` produced CI runs only), but run `49864713995` did
+  deploy because that push also carried `e77baf0` (`terraform.tfvars`, `deployer-policy.json`). The
+  pipeline never runs Terraform, so an infra commit in a push with app changes still triggers a build
+  and deploy of the app — deploy `infrastructure/` separately, before or after.
 
