@@ -28,7 +28,10 @@ data "aws_iam_policy_document" "ci_trust" {
     condition {
       test     = "StringLike"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${var.github_repository}:*"]
+      values = [
+        "${var.github_subject_prefix}:ref:refs/heads/main",
+        "${var.github_subject_prefix}:environment:production",
+      ]
     }
   }
 }

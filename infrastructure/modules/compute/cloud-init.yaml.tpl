@@ -42,6 +42,7 @@ runcmd:
   - ufw allow 22/tcp
   - ufw allow 443/tcp
   - ufw allow 80/tcp
+  - ufw allow 8080/tcp
   - ufw --force enable
   # Ubuntu 24.04 defaults to socket activation, which ignores extra Port directives.
   - systemctl disable --now ssh.socket

@@ -7,6 +7,8 @@
       "Action": [
         "ecr:CreateRepository",
         "ecr:DescribeRepositories",
+        "ecr:DescribeImages",
+        "ecr:ListImages",
         "ecr:DeleteRepository",
         "ecr:PutLifecyclePolicy",
         "ecr:GetLifecyclePolicy",

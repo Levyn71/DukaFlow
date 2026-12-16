@@ -57,28 +57,13 @@ module "storage" {
 }
 
 # Gateway endpoint: the instance reaches S3 over the AWS backbone instead of the IGW.
-# Consumes three module outputs, which is what makes the cross-module wiring explicit.
+# No endpoint policy: ECR image layers live in an AWS-owned S3 bucket, so restricting the
+# endpoint to our own buckets blocks `docker pull` with 403s.
 resource "aws_vpc_endpoint" "s3" {
   vpc_id            = module.network.vpc_id
   service_name      = "com.amazonaws.${var.region}.s3"
   vpc_endpoint_type = "Gateway"
   route_table_ids   = [module.network.route_table_id]
-
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Sid       = "AllowDukaflowAssetsOnly"
-      Effect    = "Allow"
-      Principal = "*"
-      Action    = "s3:*"
-      Resource = [
-        module.storage.bucket_arn,
-        "${module.storage.bucket_arn}/*",
-        aws_s3_bucket.artifacts.arn,
-        "${aws_s3_bucket.artifacts.arn}/*",
-      ]
-    }]
-  })
 
   tags = { Name = "${var.project}-s3-endpoint" }
 }

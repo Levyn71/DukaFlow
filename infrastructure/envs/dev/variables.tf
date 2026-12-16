@@ -55,3 +55,9 @@ variable "github_repository" {
   type        = string
   default     = "Levyn71/DukaFlow"
 }
+
+variable "github_subject_prefix" {
+  description = "Immutable OIDC subject prefix: repo:<owner>@<ownerId>/<repo>@<repoId>."
+  type        = string
+  default     = "repo:Levyn71@155788670/DukaFlow@1495149826"
+}
