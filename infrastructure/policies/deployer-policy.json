@@ -69,6 +69,13 @@
         "iam:AddRoleToInstanceProfile",
         "iam:RemoveRoleFromInstanceProfile",
         "iam:ListInstanceProfilesForRole",
+        "iam:UpdateAssumeRolePolicy",
+        "iam:GetPolicy",
+        "iam:GetPolicyVersion",
+        "iam:CreatePolicyVersion",
+        "iam:ListPolicyVersions",
+        "iam:DeletePolicyVersion",
+        "iam:ListPolicies",
         "iam:PassRole"
       ],
       "Resource": [
@@ -134,6 +141,16 @@
         "arn:aws:ssm:*:*:document/*",
         "arn:aws:ssm:*:*:session/*"
       ]
+    },
+    {
+      "Sid": "SsmCommandReadback",
+      "Effect": "Allow",
+      "Action": [
+        "ssm:GetCommandInvocation",
+        "ssm:ListCommands",
+        "ssm:ListCommandInvocations"
+      ],
+      "Resource": "*"
     },
     {
       "Sid": "Identity",
