@@ -155,6 +155,8 @@ Last updated: 2026-12-16
       20 GB (`root_volume_size`) and verified with `df -h`
 - [x] Instance right-sized `t3.micro` → `t3.small` after the SSM worker was OOM-killed mid-pull
 - [x] Run `49821853789` — **success**, 5 m 23 s: build, push, deploy, migration, health check
+- [x] Second run `49864713995` — **success**, 4 m 08 s; confirmed over SSM that the host runs
+      `sha-3017e684…` for backend and frontend and logged `health ok after 2 attempt(s)`
 - [x] Live: <http://51.21.136.85:8080> serves the SPA; `/api/health` →
       `{"data":{"status":"ok","uptimeSeconds":75,"database":"up","databaseLatencyMs":1}}`
 - [x] Pipeline contract documented in `docs/CICD.md` (including the SSH-free deploy and rollback path)
