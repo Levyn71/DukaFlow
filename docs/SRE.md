@@ -413,7 +413,7 @@ Everything in this table was observed on the live instance, not inferred from co
 | Scrape targets | Prometheus `/api/v1/targets` | **6/6 `up`** — backend, node, cadvisor, prometheus, blackbox ×2 (`lastError` empty) |
 | Alertmanager config | `amtool check-config` in the running container | `SUCCESS` — `global`, `route`, **2 inhibit rules**, **2 receivers** |
 | Rules loaded | `amtool alert query` | `Watchdog` active since 07:13:43Z (heartbeat proves evaluation + routing) |
-| Setup script | `monitoring-setup.sh` from `main` | `monitoring ready: 6 targets up` at 09:34:11Z |
+| Setup script | `monitoring-setup.sh` from `main` | `monitoring ready: 6 targets up` at 09:34:11Z (manual run) and again from the deploy pipeline at 09:56:09Z followed by `monitoring ok` |
 | Dashboards | Grafana provisioning log + mounted files | `finished to provision dashboards`; 2 JSON dashboards present |
 | Memory footprint | `docker stats --no-stream` | prometheus 93 MB, grafana 56 MB, alertmanager 46 MB, cadvisor 23 MB, node 11 MB, blackbox 8 MB ≈ **238 MB**; ~1.05 GB available |
 | Swap | `free -m` after `vm-bootstrap.sh` | **4096 MB** (was 2047 MB; the script now enforces its documented size) |
