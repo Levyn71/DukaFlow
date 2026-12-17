@@ -121,8 +121,9 @@ TARGETS=""
 for _ in $(seq 1 30); do
   TARGETS="$(docker exec "$($COMPOSE ps -q prometheus)" \
     wget -qO- 'http://127.0.0.1:9090/api/v1/targets?state=active' 2>/dev/null || true)"
-  DOWN="$(printf '%s' "$TARGETS" | grep -o '"health":"down"' | wc -l)"
-  TOTAL="$(printf '%s' "$TARGETS" | grep -o '"scrapeUrl"' | wc -l)"
+  # `|| true`: grep exits 1 when nothing matches, and `set -o pipefail` would abort.
+  DOWN="$(printf '%s' "$TARGETS" | grep -o '"health":"down"' | wc -l || true)"
+  TOTAL="$(printf '%s' "$TARGETS" | grep -o '"scrapeUrl"' | wc -l || true)"
   # `if` (not `&&`) so `set -e` does not abort on the first not-yet-ready poll.
   if [ "$TOTAL" -ge 5 ] && [ "$DOWN" -eq 0 ]; then
     break
@@ -131,7 +132,7 @@ for _ in $(seq 1 30); do
 done
 
 printf '%s' "$TARGETS" | grep -o '"scrapeUrl":"[^"]*","[^}]*"health":"[a-z]*"' \
-  | sed 's/.*"job":"\([a-z]*\)".*"health":"\([a-z]*\)".*/\1=\2/' | sort -u
+  | sed 's/.*"job":"\([a-z]*\)".*"health":"\([a-z]*\)".*/\1=\2/' | sort -u || true
 
 if [ "${DOWN:-1}" -ne 0 ]; then
   log "WARNING: $DOWN target(s) down - see http://127.0.0.1:9090/targets"
