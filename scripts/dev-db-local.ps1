@@ -23,7 +23,9 @@ param(
   [ValidateSet('init', 'start', 'stop', 'status')]
   [string]$Action = 'status',
 
-  [int]$Port = 5433,
+  # 5440, not 5433: the shared PostgreSQL 19 service already owns 5433 on this machine, so an
+  # isolated cluster must not claim it (the old default made `start`/`status` probe the service).
+  [int]$Port = 5440,
   [string]$Superuser = 'dukaflow',
   [string]$Database = 'dukaflow_dev',
   [string]$TestDatabase = 'dukaflow_test'
