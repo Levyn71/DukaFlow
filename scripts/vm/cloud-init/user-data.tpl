@@ -19,10 +19,11 @@ users:
 ssh_pwauth: false
 disable_root: true
 
-package_update: false
+# cloud images ship no `universe` index, so it must be refreshed before installing anything that
+# lives there — the guest agent this seed used to request failed for exactly that reason.
+package_update: true
 packages:
   - openssh-server
-  - qemu-guest-agent
 
 write_files:
   # The internal switch has no DHCP, so the guest address is fixed and NAT'd by the host.
@@ -49,6 +50,7 @@ write_files:
 runcmd:
   - [netplan, apply]
   - [systemctl, enable, --now, ssh]
-  - [systemctl, enable, --now, qemu-guest-agent]
+# No guest agent to start: Hyper-V integration is the in-kernel hv_* VMBus driver set, and
+# qemu-guest-agent is inert here (it needs a virtio-serial port Hyper-V does not provide).
 
 final_message: 'dukaflow-lab ready: cloud-init finished after $UPTIME seconds'
