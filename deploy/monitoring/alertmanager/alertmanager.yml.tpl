@@ -1,6 +1,7 @@
 # Rendered on the VM by deploy/monitoring-setup.sh.
-# __SLACK_API_URL__ is replaced with the webhook from SSM (/dukaflow/monitoring/SLACK_WEBHOOK_URL).
-# The rendered file is chmod 600 and never committed: this template holds no secret.
+# The Slack webhook from SSM (/dukaflow/monitoring/SLACK_WEBHOOK_URL) replaces the
+# single api_url placeholder below. The rendered file is chmod 600 and owned by the
+# container user; this template holds no secret.
 global:
   resolve_timeout: 5m
 

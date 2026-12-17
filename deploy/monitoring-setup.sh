@@ -89,7 +89,7 @@ log "prometheus rules validated (promtool)"
 
 docker run --rm -v "$AM_DIR/alertmanager.yml:/tmp/am.yml:ro" \
   --entrypoint /bin/amtool prom/alertmanager:v0.27.0 \
-  check-config /tmp/am.yml >/dev/null
+  check-config /tmp/am.yml
 log "alertmanager config validated (amtool)"
 
 log "== starting monitoring stack"
