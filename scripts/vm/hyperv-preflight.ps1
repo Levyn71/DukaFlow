@@ -55,18 +55,28 @@ $mediaDir = Join-Path $env:LOCALAPPDATA 'dukaflow-vm'
 $img = Join-Path $mediaDir 'noble-server-cloudimg-amd64.img'
 Add-Check 'Ubuntu cloud image' (Test-Path $img) $(if (Test-Path $img) { "{0:N0} MB" -f ((Get-Item $img).Length / 1MB) } else { $img }) $false
 
+# Get-VM/Get-VMSwitch throw a permission error rather than "not found" on a UAC-filtered shell, so an
+# unelevated run must not claim the VM is absent.
 try {
   $existingVm = Get-VM -Name $VmName -ErrorAction Stop
   Add-Check "VM '$VmName'" $false ("exists, state={0} (use -Recreate or vm-teardown.ps1)" -f $existingVm.State) $false
 } catch {
-  Add-Check "VM '$VmName'" $true 'does not exist yet'
+  if ($isAdmin) {
+    Add-Check "VM '$VmName'" $true 'does not exist yet'
+  } else {
+    Add-Check "VM '$VmName'" $true 'unknown (needs an elevated shell)' $false
+  }
 }
 
 try {
   $sw = Get-VMSwitch -Name $SwitchName -ErrorAction Stop
   Add-Check "Switch '$SwitchName'" $true ("exists, type={0}" -f $sw.SwitchType) $false
 } catch {
-  Add-Check "Switch '$SwitchName'" $true 'will be created'
+  if ($isAdmin) {
+    Add-Check "Switch '$SwitchName'" $true 'will be created'
+  } else {
+    Add-Check "Switch '$SwitchName'" $true 'unknown (needs an elevated shell)' $false
+  }
 }
 
 $rows | ForEach-Object { '{0,-26} {1,-5} {2}' -f $_.Check, $_.Result, $_.Detail }
