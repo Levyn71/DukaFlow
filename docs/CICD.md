@@ -54,6 +54,8 @@ The deploy command hands the work to `systemd-run` (so the SSM invocation is not
 1-hour document limit), then **waits for the unit and returns its exit code**. Without that wait the
 job reported `success` even when the detached deploy failed on a full disk (2026-12-17) — the
 previous release kept serving, so the smoke test passed and the failure was invisible in CI.
+The unit is named `dukaflow-deploy-<sha>`: a fixed name cannot be recreated without `--collect`,
+and `--collect` removes the unit before its exit status can be read.
 
 Docker Engine, the Compose plugin, a 4 GB swap file and the `.env` are provisioned once by
 `deploy/vm-bootstrap.sh`, executed through SSM (so the instance is never replaced).
