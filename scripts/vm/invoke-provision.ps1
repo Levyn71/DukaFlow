@@ -190,7 +190,7 @@ Set-VM -Name $VmName -AutomaticCheckpointsEnabled $false -CheckpointType Standar
 Add-VMHardDiskDrive -VMName $VmName -ControllerType IDE -ControllerNumber 0 -ControllerLocation 0 -Path $bootDisk
 Add-VMHardDiskDrive -VMName $VmName -ControllerType IDE -ControllerNumber 0 -ControllerLocation 1 -Path $seed
 Set-VMBios -VMName $VmName -StartupOrder @('IDE', 'LegacyNetworkAdapter', 'Floppy')
-Info "Gen2/UEFI, $Vcpus vCPU, dynamic RAM $MinMB-$MaxMB MB (start $StartupMB), $DiskGB GB disk, Secure Boot off"
+Info "Gen1/BIOS, $Vcpus vCPU, dynamic RAM $MinMB-$MaxMB MB (start $StartupMB), $DiskGB GB disk"
 
 Start-VM -Name $VmName
 Info 'started; waiting for cloud-init to configure networking and SSH (up to 12 minutes)'
