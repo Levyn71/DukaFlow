@@ -170,9 +170,14 @@ jobs:
                 "sed -i 's/\\r$//' /opt/dukaflow/remote-deploy.sh",
                 "sed -i 's/\\r$//' /opt/dukaflow/monitoring-setup.sh",
                 "systemctl reset-failed dukaflow-deploy 2>/dev/null || true",
-                "systemd-run --unit=dukaflow-deploy --collect --no-block --property=StandardOutput=append:/var/log/dukaflow-deploy.log --property=StandardError=append:/var/log/dukaflow-deploy.log /bin/bash -lc 'cd /opt/dukaflow && BUNDLE_S3=$BUNDLE ECR_REGISTRY=$ECR_REGISTRY AWS_REGION=$AWS_REGION bash remote-deploy.sh'",
-                "sleep 5",
-                "echo deploy_started"
+                "systemd-run --unit=dukaflow-deploy --no-block --property=StandardOutput=append:/var/log/dukaflow-deploy.log --property=StandardError=append:/var/log/dukaflow-deploy.log /bin/bash -lc 'cd /opt/dukaflow && BUNDLE_S3=$BUNDLE ECR_REGISTRY=$ECR_REGISTRY AWS_REGION=$AWS_REGION bash remote-deploy.sh'",
+                "echo deploy_started",
+                "sleep 3",
+                "for i in $(seq 1 72); do systemctl is-active --quiet dukaflow-deploy || break; sleep 10; done",
+                "UNIT_EXIT=$(systemctl show -p ExecMainStatus --value dukaflow-deploy 2>/dev/null || echo missing)",
+                "echo unit_exit=$UNIT_EXIT",
+                "systemctl reset-failed dukaflow-deploy >/dev/null 2>&1 || true",
+                "test \"$UNIT_EXIT\" = \"0\""
               ]
             }
           }

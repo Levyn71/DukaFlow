@@ -50,6 +50,11 @@ still reports success and the log says `WARNING: monitoring setup failed; the ap
 unaffected`. Monitoring is a separate Compose project (`dukaflow-monitoring`) so app restarts never
 touch it.
 
+The deploy command hands the work to `systemd-run` (so the SSM invocation is not cut off by the
+1-hour document limit), then **waits for the unit and returns its exit code**. Without that wait the
+job reported `success` even when the detached deploy failed on a full disk (2026-12-17) — the
+previous release kept serving, so the smoke test passed and the failure was invisible in CI.
+
 Docker Engine, the Compose plugin, a 4 GB swap file and the `.env` are provisioned once by
 `deploy/vm-bootstrap.sh`, executed through SSM (so the instance is never replaced).
 
