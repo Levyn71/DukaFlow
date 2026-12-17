@@ -76,7 +76,10 @@ while IFS= read -r line || [ -n "$line" ]; do
     *) printf '%s\n' "$line" ;;
   esac
 done < "$AM_DIR/alertmanager.yml.tpl" > "$AM_DIR/alertmanager.yml"
+# The Alertmanager image runs as uid 65534 (nobody): the file must be owned by that
+# user, otherwise both amtool and the daemon fail with "permission denied".
 chmod 600 "$AM_DIR/alertmanager.yml"
+chown 65534:65534 "$AM_DIR/alertmanager.yml"
 
 # Fail fast on a bad config instead of crash-looping the container.
 docker run --rm -v "$MON_DIR/prometheus:/etc/prometheus:ro" \
