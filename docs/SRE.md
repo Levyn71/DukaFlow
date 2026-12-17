@@ -330,6 +330,27 @@ The missing second alert is the designed behaviour: the inhibition rule
 `DatabaseDown → BackendDown|EndpointProbeFailing` means one fault produces one page, and the page
 names the cause instead of the symptom. Detection was **1 m 12 s** (`for: 1m`), recovery **1 m 35 s**.
 
+### Incident 3 — real disk exhaustion (detected by our own alerts)
+
+Not injected: repeated deploys plus the new monitoring images filled the 20 GB root volume while
+this task was being built. The pipeline surfaced it exactly as designed.
+
+| Time | Event |
+| --- | --- |
+| 07:58:34 | **`HostDiskWillFillIn4h`** active — "Root filesystem will be full within 4 hours" (predict_linear over 6 h, usage > 70 %) |
+| 09:39:19 | **`HostDiskLow`** active — under 15 % free, so the prediction had already come true |
+| 09:39 | A deploy failed mid-pull: `failed to send write … no space left on device` (the previous release kept serving) |
+| 09:41 | Runbook applied: `docker image prune -a -f` reclaimed ~8.6 GB (`docker system df` showed 74 % reclaimable) |
+
+What this proved: the prediction alert fires **~1 h 40 m before** the hard failure, and the deploy
+guard now refuses to start a half-applied release when space is short. What it exposed: nothing
+pruned old release images automatically, so each deploy added ~1.5 GB.
+
+Fixes shipped with this task: `remote-deploy.sh` prunes all unused images after a healthy deploy,
+prunes before pulling when free space is below 4 GB, and aborts below 2 GB instead of corrupting a
+release. Follow-up (not done here): raise `root_volume_size` to 30 GB and add a scheduled
+`docker image prune -af --filter "until=168h"` as a safety net.
+
 ### What the drill proved / did not prove
 
 | Claim | Evidence |
@@ -379,6 +400,27 @@ Action items: <owner, date, and a link — every action gets an owner>
 
 Rules: blameless (fix systems, not people), written within 48 h for SEV1/SEV2, and the action items
 are tracked as issues rather than living only in the document.
+
+---
+
+## 11. Verification record (2026-12-17)
+
+Everything in this table was observed on the live instance, not inferred from configuration.
+
+| Check | Command / source | Result |
+| --- | --- | --- |
+| API metrics | `GET /metrics` (compose network) | `dukaflow_db_up 1`, `dukaflow_build_info{version="<sha>"}`, request counter/histogram present |
+| Scrape targets | Prometheus `/api/v1/targets` | **6/6 `up`** — backend, node, cadvisor, prometheus, blackbox ×2 (`lastError` empty) |
+| Alertmanager config | `amtool check-config` in the running container | `SUCCESS` — `global`, `route`, **2 inhibit rules**, **2 receivers** |
+| Rules loaded | `amtool alert query` | `Watchdog` active since 07:13:43Z (heartbeat proves evaluation + routing) |
+| Setup script | `monitoring-setup.sh` from `main` | `monitoring ready: 6 targets up` at 09:34:11Z |
+| Dashboards | Grafana provisioning log + mounted files | `finished to provision dashboards`; 2 JSON dashboards present |
+| Memory footprint | `docker stats --no-stream` | prometheus 93 MB, grafana 56 MB, alertmanager 46 MB, cadvisor 23 MB, node 11 MB, blackbox 8 MB ≈ **238 MB**; ~1.05 GB available |
+| Swap | `free -m` after `vm-bootstrap.sh` | **4096 MB** (was 2047 MB; the script now enforces its documented size) |
+| External canary | GitHub Actions run `50002108561` | `success` from GitHub's network |
+| SEV1 drill (API) | game day, section 9 | detected 2 m 13 s, resolved, alerts cleared |
+| SEV1 drill (database) | game day, section 9 | detected 1 m 12 s, resolved, **inhibition held** |
+| Slack delivery | — | **not yet**: no webhook in SSM; the receiver is configured and validated, the send is the one untested link |
 
 The script pulls, migrates, restarts and health-checks. A rollback across a schema change needs
 thought first — Prisma migrations here are forward-only — so prefer a release that is

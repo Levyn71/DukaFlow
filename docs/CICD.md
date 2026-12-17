@@ -110,6 +110,12 @@ requires updating the variable, no workflow edit.
   ```bash
   sudo growpart /dev/nvme0n1 1 && sudo resize2fs /dev/nvme0n1p1
   ```
+
+  On 2026-12-17 repeated deploys plus the monitoring images filled that 20 GB volume; the
+  `HostDiskWillFillIn4h` alert predicted it ~1 h 40 m early (see `docs/SRE.md#9-game-day--2026-12-17-executed`).
+  `remote-deploy.sh` now prunes unused images after every healthy deploy, prunes before pulling
+  when free space is under 4 GB, and refuses to deploy under 2 GB. A 30 GB volume is the sensible
+  next step.
 - **Do not edit `cloud-init.yaml.tpl` casually:** `user_data_replace_on_change` is enabled, so any
   edit replaces the instance (new id, `/opt/dukaflow` wiped, SSM target stale). Runtime changes
   belong in `deploy/vm-bootstrap.sh` and are applied through SSM.

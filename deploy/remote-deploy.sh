@@ -17,6 +17,19 @@ tar -xzf /tmp/dukaflow-release.tgz -C "$APP_DIR"
 test -f docker-compose.prod.yml || { echo "compose file missing in bundle"; exit 1; }
 test -f .env || { echo ".env missing (run the bootstrap step)"; exit 1; }
 
+# Disk guard: image layers need ~4 GB free (three app images + monitoring stack).
+# Failing fast here keeps the previous release running instead of half-applying.
+free_mb() { df -Pm / | awk 'NR==2 {print $4}'; }
+if [ "$(free_mb)" -lt 4096 ]; then
+  echo "== low disk ($(free_mb) MB free): pruning unused images"
+  docker image prune -a -f >/dev/null 2>&1 || true
+  docker builder prune -f >/dev/null 2>&1 || true
+  if [ "$(free_mb)" -lt 2048 ]; then
+    echo "ERROR: only $(free_mb) MB free after pruning; refusing to deploy (see docs/SRE.md#hostdisklow)"
+    exit 1
+  fi
+fi
+
 set -a
 # shellcheck disable=SC1091
 source release.env
@@ -50,7 +63,9 @@ for i in $(seq 1 30); do
     echo "health ok after ${i} attempt(s)"
     curl -fsS "http://127.0.0.1:${FRONTEND_PORT:-8080}/api/health"
     echo
-    docker image prune -f >/dev/null
+    # Only images in use survive: three releases of layers filled a 20 GB disk on
+    # 2026-12-17. Rollback re-pulls from ECR (last 10 tags are kept there).
+    docker image prune -a -f >/dev/null
     MONITORING_OK=1
     break
   fi
