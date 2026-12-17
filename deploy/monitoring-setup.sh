@@ -118,12 +118,15 @@ wait_ready grafana http://127.0.0.1:3000/api/health
 
 # --- Targets: the point of the exercise is that scrapes actually succeed.
 TARGETS=""
-for _ in $(seq 1 20); do
+for _ in $(seq 1 30); do
   TARGETS="$(docker exec "$($COMPOSE ps -q prometheus)" \
     wget -qO- 'http://127.0.0.1:9090/api/v1/targets?state=active' 2>/dev/null || true)"
   DOWN="$(printf '%s' "$TARGETS" | grep -o '"health":"down"' | wc -l)"
   TOTAL="$(printf '%s' "$TARGETS" | grep -o '"scrapeUrl"' | wc -l)"
-  [ "$TOTAL" -ge 5 ] && [ "$DOWN" -eq 0 ] && break
+  # `if` (not `&&`) so `set -e` does not abort on the first not-yet-ready poll.
+  if [ "$TOTAL" -ge 5 ] && [ "$DOWN" -eq 0 ]; then
+    break
+  fi
   sleep 5
 done
 
