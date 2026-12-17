@@ -23,6 +23,11 @@ param() {
 
 cd "$MON_DIR"
 
+for required in docker-compose.monitoring.yml prometheus/prometheus.yml prometheus/rules \
+  alertmanager/alertmanager.yml.tpl grafana/provisioning blackbox/blackbox.yml; do
+  [ -e "$required" ] || { log "ERROR: missing $MON_DIR/$required (incomplete bundle)"; exit 1; }
+done
+
 if ! docker network inspect "$APP_NETWORK" >/dev/null 2>&1; then
   log "ERROR: docker network $APP_NETWORK not found - deploy the application first"
   exit 1
@@ -64,13 +69,14 @@ else
   SLACK_LINE="      - api_url: 'http://127.0.0.1:9/slack-not-configured'"
   log "slack receiver: disabled (no webhook); alerts are visible in the Alertmanager API/UI"
 fi
+AM_DIR="$MON_DIR/alertmanager"
 while IFS= read -r line || [ -n "$line" ]; do
   case "$line" in
     *__SLACK_API_URL__*) printf '%s\n' "$SLACK_LINE" ;;
     *) printf '%s\n' "$line" ;;
   esac
-done < alertmanager.yml.tpl > alertmanager.yml
-chmod 600 alertmanager.yml
+done < "$AM_DIR/alertmanager.yml.tpl" > "$AM_DIR/alertmanager.yml"
+chmod 600 "$AM_DIR/alertmanager.yml"
 
 # Fail fast on a bad config instead of crash-looping the container.
 docker run --rm -v "$MON_DIR/prometheus:/etc/prometheus:ro" \
@@ -91,7 +97,7 @@ $COMPOSE up -d --remove-orphans
 # --- Readiness: every endpoint must answer before we declare success.
 wait_ready() {
   local name="$1" url="$2"
-  for _ in $(seq 1 30); do
+  for _ in $(seq 1 40); do
     if docker exec "$($COMPOSE ps -q "$name")" \
       wget -qO- "$url" >/dev/null 2>&1; then
       return 0
