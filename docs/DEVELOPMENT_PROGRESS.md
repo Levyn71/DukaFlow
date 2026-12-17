@@ -161,6 +161,30 @@ Last updated: 2026-12-16
       `{"data":{"status":"ok","uptimeSeconds":75,"database":"up","databaseLatencyMs":1}}`
 - [x] Pipeline contract documented in `docs/CICD.md` (including the SSH-free deploy and rollback path)
 
+## Phase 11 — Site reliability engineering (task 7)
+
+- [x] `prom-client` in the API: `GET /metrics` on the compose network only, bounded route labels,
+      `dukaflow_db_up` / `dukaflow_db_query_duration_seconds` / `dukaflow_build_info` + 2 tests
+      (**42 tests passing**, 7 files)
+- [x] Prometheus 2.55 (7 d / 1.5 GB retention), Alertmanager 0.27, Grafana 11.3, node-exporter,
+      cAdvisor and blackbox-exporter in a separate `dukaflow-monitoring` Compose project
+- [x] Six scrape targets verified `up` (backend, node, cadvisor, prometheus, blackbox ×2)
+- [x] 18 alert rules with severity, impact description and runbook link; SLO burn-rate recording
+      rules; `Watchdog` heartbeat routed to a null receiver
+- [x] Inhibition proven in drill 2: a database outage produced **one** alert, not three
+- [x] Dashboards provisioned as code (`Service Overview`, `Infrastructure & Containers`)
+- [x] Nothing exposed publicly: Grafana `127.0.0.1:3000` behind `npm run monitor:tunnel` (SSM);
+      Alertmanager config rendered from a `.tpl` with the Slack URL from SSM only
+- [x] Deploy integration is non-fatal and idempotent (`monitoring-setup.sh` after the health check;
+      its own Compose project; `promtool`/`amtool` validation before start)
+- [x] `canary.yml` external probe (15 min) opening/closing a GitHub `incident` issue
+- [x] Memory budget measured with all six containers: **~238 MB**, ~1.0 GB still available
+- [x] Game day executed: **BackendDown** at +2 m 13 s, **DatabaseDown** at +1 m 12 s, both resolved
+      without manual intervention; full timeline in `docs/SRE.md#9-game-day--2026-12-17-executed`
+- [x] `docs/SRE.md`: SLOs (99 % availability, 7 h 12 m budget), severity matrix, runbooks per alert,
+      rollback procedure, blameless postmortem template + a sample
+- [ ] Slack delivery: waiting for the webhook (`npm run monitor:secrets`) — the only untested link
+
 ## Commands verified on this machine
 
 | Command | Result |

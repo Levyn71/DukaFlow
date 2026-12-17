@@ -95,4 +95,4 @@ $all = & $aws ssm describe-parameters --region $Region --parameter-filters "Key=
 Write-Host ''
 Write-Host "parameters under ${Prefix}:"
 Write-Host $all
-Write-Host 'apply them on the VM with: docs/SRE.md#enabling-slack'
+Write-Host 'apply them on the VM with: docs/SRE.md#5-enabling-slack'

@@ -40,7 +40,15 @@ if the repository is renamed or transferred, the IDs stay valid while the name c
 | `/opt/dukaflow/docker-compose.prod.yml` | services from ECR images (`backend`, `frontend`, `migrate`, `db`) |
 | `/opt/dukaflow/release.env` | `BACKEND_IMAGE`, `FRONTEND_IMAGE`, `MIGRATE_IMAGE`, `RELEASE_SHA` |
 | `/opt/dukaflow/.env` | secrets from SSM Parameter Store (`/dukaflow/dev/*`), written by `deploy/vm-bootstrap.sh` |
-| `/opt/dukaflow/remote-deploy.sh` | pull → migrate → up → health check → prune |
+| `/opt/dukaflow/remote-deploy.sh` | pull → migrate → up → health check → monitoring → prune |
+| `/opt/dukaflow/monitoring/` | monitoring project: compose file, Prometheus rules, Alertmanager template, Grafana provisioning, dashboards |
+| `/opt/dukaflow/monitoring-setup.sh` | renders the Alertmanager config, validates it, starts `dukaflow-monitoring` and asserts every target is up |
+| `/var/log/dukaflow-deploy.log` | combined deploy log, including the monitoring section |
+
+The monitoring step runs **after** the health check and is **non-fatal**: if it fails, the deploy
+still reports success and the log says `WARNING: monitoring setup failed; the application is
+unaffected`. Monitoring is a separate Compose project (`dukaflow-monitoring`) so app restarts never
+touch it.
 
 Docker Engine, the Compose plugin, a 4 GB swap file and the `.env` are provisioned once by
 `deploy/vm-bootstrap.sh`, executed through SSM (so the instance is never replaced).

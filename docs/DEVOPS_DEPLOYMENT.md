@@ -299,19 +299,28 @@ failure modes found on the way: `docs/CICD.md`.
 
 ## Observability
 
-Current: structured JSON logs (Pino) with redaction, `GET /api/health` for liveness plus a database
-probe, Docker health checks, Nginx access logs.
+**Deployed** (verified 2026-12-17 on `i-0dd240e80ee4a50d5`):
 
-Planned, in order of value:
+| layer | what runs | where |
+| --- | --- | --- |
+| Application metrics | `GET /metrics` (prom-client): request counter/histogram by route template, `dukaflow_db_up`, `dukaflow_db_query_duration_seconds`, `dukaflow_build_info`, `process_*` | `dukaflow-monitoring` scrapes `backend:5050/metrics` |
+| Host/container | node-exporter (CPU, memory, disk, swap, load), cAdvisor (per-container working set, restarts) | same project |
+| Availability probes | blackbox-exporter hitting `http://frontend/` and `http://frontend/api/health` through Nginx | same project |
+| Time series | Prometheus 2.55, 7-day retention capped at 1.5 GB, rules in `deploy/monitoring/prometheus/rules/` | `127.0.0.1` only |
+| Alerting | Alertmanager 0.27 with severity routing, inhibition and a `Watchdog` heartbeat | `127.0.0.1` only |
+| Dashboards | Grafana 11.3 with provisioned datasources and two dashboards (`Service Overview`, `Infrastructure & Containers`) | `127.0.0.1:3000`, reached via `npm run monitor:tunnel` (SSM port-forward) |
+| External check | GitHub Actions `canary.yml` every 15 min from outside AWS; opens/closes an `incident` issue | GitHub |
 
-1. `prom-client` metrics endpoint (`/metrics`, internal only) with HTTP duration histograms, request
-   counts and a stock-operations counter.
-2. Prometheus scraping the API container (plus node_exporter/cAdvisor on the host).
-3. Grafana dashboards for request rate/latency/errors, database health, and business signals
-   (stock-outs per hour, low-stock count).
-4. Alert rules for health-check failures and 5xx rate.
+Footprint measured with all six containers up: **~238 MB** (prometheus 93, grafana 56,
+alertmanager 46, cadvisor 23, node-exporter 11, blackbox 8), leaving ~1.0 GB available on the
+2 GB instance. Every service has a `mem_limit`; logs rotate at 10 MB × 3.
 
-None of this is deployed; any screenshot claiming otherwise would be fabricated.
+Still application-side only: structured JSON logs (Pino) with redaction, `GET /api/health` for
+liveness plus a database probe, Docker health checks, Nginx access logs. Log aggregation (Loki) is
+deliberately **not** deployed — it does not fit the memory budget.
+
+Operational contract (SLOs, alert catalogue, runbooks, incident process, game-day record):
+[`docs/SRE.md`](SRE.md). Slack delivery needs one secret — see `docs/SRE.md#5-enabling-slack`.
 
 ## Security checklist before a public deployment
 

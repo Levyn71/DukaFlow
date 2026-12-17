@@ -293,6 +293,93 @@ ECR_REGISTRY=792065180212.dkr.ecr.eu-north-1.amazonaws.com \
   bash remote-deploy.sh
 ```
 
+
+---
+
+## 9. Game day — 2026-12-17 (executed)
+
+Two incidents were injected on the live VM (`i-0dd240e80ee4a50d5`) with the monitoring stack
+running. All times are UTC, taken from the host clock in the same SSM invocation, and every alert
+line below is copied from `amtool alert query` against the running Alertmanager.
+
+### Drill 1 — SEV1, API process killed
+
+| Time | Event |
+| --- | --- |
+| 07:19:30 | `docker stop dukaflow-backend-1` (incident injected) |
+| 07:21:43 | **`BackendDown`** active — "API is down (Prometheus cannot scrape it)" |
+| 07:21:58 | **`EndpointProbeFailing`** active for `http://frontend/api/health` — the user-visible symptom |
+| 07:23:07 | `docker start dukaflow-backend-1` (mitigation) |
+| 07:24:47 | `/api/health` → `{"status":"ok","uptimeSeconds":100,"database":"up"}`; only `Watchdog` active |
+
+Detection took **2 m 13 s** (the `for: 2m` window plus one scrape interval) and the service was
+verified healthy **1 m 40 s** after the mitigation. Total time to restore: **5 m 17 s** — well inside
+the 30-minute SEV1 objective, and the error budget for the month (7 h 12 m) was barely touched.
+
+### Drill 2 — SEV1, database killed (and an inhibition test)
+
+| Time | Event |
+| --- | --- |
+| 07:25:46 | `docker stop dukaflow-db-1` (incident injected) |
+| 07:26:58 | **`DatabaseDown`** active — "PostgreSQL is unreachable from the API" |
+| 07:26:58 | `EndpointProbeFailing` **did not fire**, although `/api/health` was returning 503 |
+| 07:27:57 | `docker start dukaflow-db-1` (mitigation) |
+| 07:29:32 | `/api/health` → 200; only `Watchdog` active |
+
+The missing second alert is the designed behaviour: the inhibition rule
+`DatabaseDown → BackendDown|EndpointProbeFailing` means one fault produces one page, and the page
+names the cause instead of the symptom. Detection was **1 m 12 s** (`for: 1m`), recovery **1 m 35 s**.
+
+### What the drill proved / did not prove
+
+| Claim | Evidence |
+| --- | --- |
+| Rules are loaded and evaluated | `DatabaseDown`, `BackendDown`, `EndpointProbeFailing` all fired on demand |
+| Alertmanager routes | every alert appears in the Alertmanager API with its severity and runbook link |
+| Inhibition works | drill 2 produced one alert, not three |
+| The heartbeat is alive | `Watchdog` has been `active` continuously since 07:13:43 |
+| Recovery is detected | both drills returned to "only Watchdog" without manual intervention |
+| **Not** proven here | **Slack delivery** — no webhook is configured yet, so Alertmanager uses its placeholder URL. The receiving side is the only untested link (section 5 wires and tests it in one command) |
+
+### Postmortem — sample from drill 1
+
+```
+Incident: SEV1 — API unavailable
+Detected: 2026-12-17 07:21:43Z (alert) | Declared: 07:21:58Z | Resolved: 07:24:47Z
+Duration: 3 m 04 s user-visible, 5 m 17 s to full verification
+
+Impact: every API call failed; the SPA loaded but all data requests errored.
+Cause: the backend container was stopped (drill). In production the equivalent would be a crash
+       loop or an OOM kill — the alert path is identical because it watches scrape success, not
+       the stop reason.
+Detection: BackendDown (2 m window) and the blackbox probe of /api/health.
+Mitigation: restart the container, then verify /api/health and wait for the alerts to clear.
+What went well: one fault → two alerts, not a storm; the runbook matched reality; recovery
+       detection needed no manual action.
+What to improve: alert on "no scrape" faster than 2 m for SEV1 paths (try 1 m with a 3-scrape
+       confirmation); add automatic restart-on-unhealthy; wire Slack so a human is actually paged.
+Action items: [ ] Slack webhook in SSM (owner: operator) [ ] decide OOM vs code regression using
+       cAdvisor restarts [ ] add pg_dump to S3 (backups are still a gap).
+```
+
+---
+
+## 10. Postmortem template
+
+```
+Incident: <SEV> — <one line>
+Detected: <UTC> | Declared: <UTC> | Resolved: <UTC> | Duration: <>
+Impact: <who, what, how much — quantify with the SLO dashboard>
+Timeline: <timestamped actions, from the incident issue>
+Root cause: <the mechanism, not "human error">
+Why it was not caught earlier: <detection gap>
+What went well / what was luck:
+Action items: <owner, date, and a link — every action gets an owner>
+```
+
+Rules: blameless (fix systems, not people), written within 48 h for SEV1/SEV2, and the action items
+are tracked as issues rather than living only in the document.
+
 The script pulls, migrates, restarts and health-checks. A rollback across a schema change needs
 thought first — Prisma migrations here are forward-only — so prefer a release that is
 schema-compatible and record any exception in the incident.

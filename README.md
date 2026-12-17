@@ -210,6 +210,27 @@ Verified: run [`49821853789`](https://github.com/Levyn71/DukaFlow/actions/runs/4
 `status: ok` and `database: up`. Full contract, IAM matrix and constraints:
 [docs/CICD.md](docs/CICD.md).
 
+## Observability (assessment task)
+
+`push` to `main` also refreshes a monitoring stack that runs beside the app on the same VM:
+
+| Piece | What it does |
+| --- | --- |
+| `/metrics` (prom-client) | request rate/latency/errors by route template, `dukaflow_db_up`, release SHA |
+| Prometheus | scrapes the API, node-exporter, cAdvisor and blackbox probes; 7 days / 1.5 GB; SLO burn-rate rules |
+| Alertmanager | severity routing, grouping, inhibition, `Watchdog` heartbeat, Slack receiver |
+| Grafana | provisioned `Service Overview` and `Infrastructure & Containers` dashboards |
+| GitHub canary | 15-minute probe from outside AWS; opens and closes an `incident` issue |
+
+```powershell
+npm run monitor:tunnel      # SSM port-forward → http://localhost:3000
+npm run monitor:secrets     # store the Slack webhook + Grafana password in SSM
+```
+
+Nothing is exposed publicly: Prometheus and Alertmanager have no host ports and Grafana binds
+`127.0.0.1` only. Objectives, the alert catalogue, runbooks, incident process and the recorded game
+day (two injected SEV1 incidents) are in [docs/SRE.md](docs/SRE.md).
+
 ---
 
 ## Project status
