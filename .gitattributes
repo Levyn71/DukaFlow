@@ -1,0 +1,6 @@
+# Shell scripts must stay LF: a CRLF shebang or `set -o pipefail\r` breaks on Linux,
+# and one CRLF copy already cost a debugging cycle.
+*.sh text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.tpl text eol=lf

@@ -6,11 +6,18 @@ REGION="${AWS_REGION:-eu-north-1}"
 PARAM_PREFIX="${PARAM_PREFIX:-/dukaflow/dev}"
 APP_DIR="${APP_DIR:-/opt/dukaflow}"
 
-echo "== swap (4 GB) if absent"
-if ! swapon --show | grep -q '/swapfile'; then
+echo "== swap (4 GB) if absent or too small"
+CURRENT_SWAP_MB=$(swapon --show=NAME,SIZE --bytes --noheadings 2>/dev/null | awk '/\/swapfile/ {print int($2/1048576)}')
+if [ -z "$CURRENT_SWAP_MB" ]; then
+  CURRENT_SWAP_MB=0
+fi
+if [ "$CURRENT_SWAP_MB" -lt 4096 ]; then
+  echo "resizing swapfile from ${CURRENT_SWAP_MB} MB to 4096 MB"
+  swapoff /swapfile 2>/dev/null || true
+  rm -f /swapfile
   fallocate -l 4G /swapfile
   chmod 600 /swapfile
-  mkswap /swapfile
+  mkswap /swapfile >/dev/null
   swapon /swapfile
   grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
 fi
