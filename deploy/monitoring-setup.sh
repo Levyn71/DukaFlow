@@ -84,7 +84,7 @@ docker run --rm -v "$MON_DIR/prometheus:/etc/prometheus:ro" \
   -c 'promtool check rules /etc/prometheus/rules/*.yml' >/dev/null
 log "prometheus rules validated (promtool)"
 
-docker run --rm -v "$MON_DIR/alertmanager.yml:/tmp/am.yml:ro" \
+docker run --rm -v "$AM_DIR/alertmanager.yml:/tmp/am.yml:ro" \
   --entrypoint /bin/amtool prom/alertmanager:v0.27.0 \
   check-config /tmp/am.yml >/dev/null
 log "alertmanager config validated (amtool)"
