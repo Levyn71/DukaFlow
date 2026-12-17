@@ -28,11 +28,11 @@ running (VBS/Credential Guard), those flags are unreliable — the running hyper
 | Resource | Value | Reasoning |
 | --- | --- | --- |
 | vCPU | **2** of 8 threads | enough for SSH workloads, leaves 6 threads to Windows |
-| Memory | **dynamic: 2048 MB minimum = startup, 4096 MB maximum**, 20 % buffer | the guest always has 2 GB and can grow to 4 GB on demand |
-| Disk | **3.5 GB** VHD from the Ubuntu cloud image (2.4 GB filesystem, ~740 MB free) | the host could not spare the 1.9 GB needed to copy it into a growable 12 GB VHDX |
+| Memory | **dynamic: 1024 MB minimum, 2048 MB startup, 4096 MB maximum**, 20 % buffer | boots at 2 GB, can grow to 4 GB; the 1 GB floor is a safety net, not a target |
+| Disk | **3.5 GB** VHD from the Ubuntu cloud image (2.4 GB filesystem, ~600 MB free) | the host could not spare the 1.9 GB needed to copy it into a growable 12 GB VHDX |
 | Firmware | **Generation 1 (BIOS)** | the image is hybrid (GPT + 106 MB ESP + 4 MB BIOS-boot partition); Gen 2/UEFI power-cycled on this host, Gen 1 boots reliably |
 | Network | internal vSwitch `dukaflow-nat` + `New-NetNat`, guest static **192.168.100.10/24** | deterministic SSH target; outbound via host NAT so `apt` works |
-| Integration | `openssh-server`, `qemu-guest-agent` | SSH + Hyper-V integration services |
+| Integration | `openssh-server` + the in-kernel VMBus drivers (`hv_vmbus`, `hv_netvsc`, `hv_storvsc`, `hv_balloon`, `hv_utils`) | SSH, plus paravirtual disk/network through VMBus — no userspace agent is needed (see §7 on `qemu-guest-agent`) |
 | Checkpoint | `baseline` | demonstrates the snapshot feature |
 
 ### Disk constraints (honest)
@@ -42,8 +42,8 @@ Windows Update cache) restored ~5 GB, but `pagefile.sys` then grew to **12 GB** 
 pressure and left ~0.4 GB. Therefore:
 
 - the VM runs on the cloud image's own 3.5 GB disk rather than a 12 GB VHDX;
-- the guest filesystem is 2.4 GB with ~740 MB free — enough to demonstrate the VM, not to install a
-  heavy workload.
+- the guest filesystem is 2.4 GB with ~600 MB free (741 MB before the APT indexes were refreshed) —
+  enough to demonstrate the VM, not to install a heavy workload.
 
 Growing the disk later (needs ~2 GB free):
 
@@ -86,7 +86,7 @@ Order of operations inside `invoke-provision.ps1`:
 
 | File | Purpose |
 | --- | --- |
-| `scripts/vm/cloud-init/user-data.tpl` | user `ubuntu`, `__SSH_AUTHORIZED_KEY__`, `openssh-server`, `qemu-guest-agent`, static netplan |
+| `scripts/vm/cloud-init/user-data.tpl` | user `ubuntu`, `__SSH_AUTHORIZED_KEY__`, `package_update: true`, `openssh-server`, static netplan |
 | `scripts/vm/cloud-init/meta-data` | `instance-id` / hostname |
 | `C:\ProgramData\dukaflow-vm\user-data` | rendered seed (public key only) |
 
@@ -104,29 +104,40 @@ Ubuntu 24.04.5 LTS
 6.8.0-155-generic
 
 nproc               -> 2
-free -m             -> Mem: 1902 MB total  (dynamic floor 2048 MB)
-df -h /             -> /dev/sda1 2.4G, 741M available
-systemd-detect-virt -> microsoft            # a Hyper-V guest, not a container
+free -m             -> Mem: 1902 MB total            # startup 2048 MB, Hyper-V overhead
+df -h /             -> /dev/sda1 2.4G, 598M available
+systemd-detect-virt -> microsoft                     # a Hyper-V guest, not a container
+lsmod | grep ^hv_   -> hv_balloon hv_storvsc hv_netvsc hv_utils hv_vmbus
+ls /dev/vmbus       -> hv_kvp hv_vss                 # VMBus channels the host exposes
 ```
 
 | Check | Result |
 | --- | --- |
-| VM state | `Running` |
+| VM state | `Running` — proven by a live SSH session and `ping`, not by `Get-VM` (that needs elevation, below) |
 | vCPU | 2 |
-| Memory | dynamic, minimum 2048 MB / maximum 4096 MB |
+| Memory | dynamic, minimum 1024 MB / startup 2048 MB / maximum 4096 MB (20 % buffer) |
 | SSH | key-based login as `ubuntu`, password auth disabled |
 | Guest OS | Ubuntu 24.04.5 LTS, kernel 6.8.0-155-generic |
-| Virtualization | `systemd-detect-virt` = `microsoft`, `qemu-guest-agent` active |
-| Checkpoint | `baseline` |
+| Virtualization | `systemd-detect-virt` = `microsoft`; VMBus drivers loaded; `/dev/vmbus/{hv_kvp,hv_vss}` present |
+| Checkpoint | `baseline` (differencing `.avhd` next to the base VHD) |
+| Host | `vmms` + `vmcompute` running; base VHD, seed VHDX and `.avhd` under `C:\ProgramData\dukaflow-vm` |
 
-Two failures were diagnosed from the Hyper-V VMMS log and fixed, which is why the build looks the way
-it does:
+`Get-VM` needs an elevated token (see §7), so `npm run vm:status` is the command that prints state,
+vCPU, memory range, IP, disks and checkpoints in one go. From a non-elevated shell the Hyper-V WMI
+namespace `root\virtualization\v2` shows only the host object, so the guest-side numbers above
+(`nproc`, `free -m`) are what an un-elevated check can rely on.
+
+Three findings were diagnosed and fixed, which is why the build looks the way it does:
 
 - `[13002] A new virtual machine 'dukaflow-lab' was created` followed two seconds later by
   `[13003] ... was deleted` whenever `New-VM -VHDPath` was used → create diskless, then
   `Add-VMHardDiskDrive`.
 - A Generation 2 guest powered off at boot although the disk has a valid EFI System Partition →
   boot as Generation 1 (the cloud image is hybrid).
+- cloud-init logged *"The following packages were not found by APT"* — the cloud image ships no
+  `universe` index and `package_update: false` skipped `apt-get update`, so the seed now refreshes
+  package lists first. The agent named in the original seed was also the wrong one for this
+  hypervisor; see §7.
 
 ---
 
@@ -158,13 +169,18 @@ wrong, re-run `provision-elevated.ps1` — it is idempotent and re-asserts switc
 
 | Symptom | Cause / fix |
 | --- | --- |
-| `Get-VM` → *You do not have the required permission* | shell is not elevated; Hyper-V cmdlets need an administrator token |
+| `Get-VM` → *You do not have the required permission* | shell is not elevated; Hyper-V cmdlets need an administrator token. The WMI namespace is filtered the same way — un-elevated, `root\virtualization\v2` only lists the host object |
 | VM is created then disappears | `New-VM -VHDPath` was used; create with `-NoVHD` and attach disks explicitly |
 | Gen 2 VM powers off at boot | use `-Generation 1`; this image/host combination needs BIOS |
 | Guest has no IP | the internal switch has **no DHCP** — cloud-init must apply the static netplan. Verify the seed was rebuilt, then `systemctl status cloud-init` in the guest |
 | VMMS cannot open the VHD | keep disks out of `C:\Users\...`; use `C:\ProgramData\dukaflow-vm` and grant `NT VIRTUAL MACHINE\Virtual Machines` read access |
 | Serial console is empty | Hyper-V's firmware does not mirror to COM1 and the cloud image has no `console=ttyS0`; use `vmconnect.exe` |
 | Guest disk is small | it is the image's 3.5 GB; see "Disk constraints" |
+| `qemu-guest-agent` installs but stays `inactive` | it is a **QEMU/KVM** agent — it needs `/dev/virtio-ports/org.qemu.guest_agent.0`, which Hyper-V does not expose (the whole directory is absent). Removed from the guest and from the seed. Hyper-V integration comes from the in-kernel `hv_*` VMBus drivers instead |
+| `npm run vm:preflight` says the VM "does not exist yet" while it is running | un-elevated `Get-VM` throws a permission error, which the old `catch` read as "not found"; the check now reports `unknown (needs an elevated shell)` |
+| No `hv_kvp_daemon` / `hv_vss_daemon` in the guest | `hyperv-daemons` is not packaged for noble, so nothing serves `/dev/vmbus/hv_kvp` and `hv_vss`. Heartbeat and graceful shutdown still work through the kernel `hv_utils`; KVP/VSS/FCOPY do not |
+| cloud-init: *packages were not found by APT* | cloud images ship no `universe` index and `package_update: false` skips the refresh; set `package_update: true` in the seed |
+| First `apt-get update` takes ~2 minutes with no output | `archive.ubuntu.com` resolves AAAA-first while the host NAT is IPv4-only, so the guest waits on IPv6 timeouts; `-o Acquire::ForceIPv4=true` skips them |
 
 ## 8. Honest limitations
 
@@ -172,3 +188,8 @@ wrong, re-run `provision-elevated.ps1` — it is idempotent and re-asserts switc
 - 3.5 GB guest disk (host is pagefile-constrained); growing it to 12 GB is documented, not done.
 - `192.168.100.10` is static by design; there is no DHCP on the internal switch.
 - Generation 1 (BIOS) instead of Gen 2/UEFI, for the reason recorded above.
+- No userspace Hyper-V agent: `hyperv-daemons` does not exist for noble, so KVP (host IP injection),
+  VSS (backup freeze) and FCOPY are unavailable. Disk/network paravirtualisation and heartbeat still
+  work, because they are handled inside the kernel's `hv_*` drivers.
+- The 2.4 GB guest filesystem is shared with whatever `apt` pulls in: refreshing the package indexes
+  cost ~140 MB (741 MB → 598 MB free), and it has to be repeated on a rebuilt guest.
