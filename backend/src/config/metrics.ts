@@ -64,7 +64,7 @@ function routeTemplate(req: Request): string {
   const matched = (req.route as { path?: string } | undefined)?.path;
   if (matched) return matched.startsWith('/') ? matched : `/${matched}`;
 
-  const path = (req.originalUrl || req.url || '/').split('?')[0];
+  const path = (req.originalUrl || req.url || '/').split('?')[0] ?? '/';
   const segments = path
     .split('/')
     .slice(0, 4)

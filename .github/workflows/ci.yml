@@ -106,6 +106,9 @@ jobs:
             check-config /etc/alertmanager/alertmanager.yml
 
       - name: Validate compose file and dashboards
+        env:
+          # Only the required-variable guard needs a value; nothing is started here.
+          GRAFANA_ADMIN_PASSWORD: ci-placeholder
         run: |
           set -euo pipefail
           docker compose -f deploy/monitoring/docker-compose.monitoring.yml config --quiet
