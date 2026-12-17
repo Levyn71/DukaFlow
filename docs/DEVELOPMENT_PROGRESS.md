@@ -185,6 +185,25 @@ Last updated: 2026-12-16
       rollback procedure, blameless postmortem template + a sample
 - [ ] Slack delivery: waiting for the webhook (`npm run monitor:secrets`) — the only untested link
 
+## Phase 12 — Linux virtualization (task 8)
+
+- [x] Hyper-V confirmed as the host hypervisor: `vmms` running, `HypervisorPresent=True`, VBS active;
+      no feature install or reboot needed
+- [x] Guest built from the Ubuntu 24.04.5 cloud image (qcow2 → VHD via VirtualBox, which reads qcow2
+      offline), seeded by cloud-init through a **CIDATA** VHD — no console interaction
+- [x] Internal switch `dukaflow-nat` + `New-NetNat`; guest static `192.168.100.10/24`
+- [x] **2 vCPU**, **dynamic memory 2048 MB floor / 4096 MB ceiling**, `openssh-server`,
+      `qemu-guest-agent`, checkpoint `baseline`
+- [x] SSH verified: `ubuntu@dukaflow-lab`, Ubuntu 24.04.5 LTS, kernel 6.8.0-155, `nproc`=2,
+      `free -m` = 1902 MB, `systemd-detect-virt` = **microsoft**
+- [x] Two host-specific failures diagnosed from the Hyper-V VMMS log and worked around:
+      `New-VM -VHDPath` was rolled back (create diskless + `Add-VMHardDiskDrive`), and Generation 2
+      power-cycled at boot (build as Generation 1 — the image is hybrid)
+- [x] Disk pressure handled honestly: `pagefile.sys` grew to 12 GB, so the VM keeps the image's
+      3.5 GB disk; growing it to 12 GB is documented in `docs/VIRTUALIZATION.md`
+- [x] Scripts: `hyperv-preflight`, `disk-reclaim`, `invoke-provision`, `provision-elevated`,
+      `vm-status`, `vm-ssh`, `vm-teardown`; docs in `docs/VIRTUALIZATION.md`
+
 ## Commands verified on this machine
 
 | Command | Result |

@@ -38,3 +38,11 @@ infrastructure/**/tfplan
 infrastructure/**/.terraform.tfstate.lock.info
 infrastructure/**/crash.log
 infrastructure/**/*.log
+
+# Virtualization: disk images and seeds are generated locally, never committed
+*.vhd
+*.vhdx
+*.qcow2
+*.img
+!docs/**/*.png
+

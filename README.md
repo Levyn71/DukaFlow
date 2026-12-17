@@ -231,6 +231,28 @@ Nothing is exposed publicly: Prometheus and Alertmanager have no host ports and 
 `127.0.0.1` only. Objectives, the alert catalogue, runbooks, incident process and the recorded game
 day (two injected SEV1 incidents) are in [docs/SRE.md](docs/SRE.md).
 
+## Lab VM — Hyper-V (assessment task)
+
+A local Linux VM built with **Hyper-V**, provisioned unattended with cloud-init and reached over SSH:
+
+| Item | Value |
+| --- | --- |
+| Hypervisor | Hyper‑V, **Generation 1 (BIOS)**, internal NAT switch `dukaflow-nat` |
+| Guest | Ubuntu 24.04.5 LTS cloud image on its 3.5 GB VHD |
+| Resources | **2 vCPU**, **dynamic memory 2–4 GB**, `qemu-guest-agent`, `openssh-server` |
+| Network | `192.168.100.10/24` static via `New-NetNat`; no inbound exposure |
+| SSH | `npm run vm:ssh` → `ssh -i ~/.ssh/dukaflow-vm ubuntu@192.168.100.10` |
+
+```powershell
+npm run vm:preflight      # read-only capability/space check
+npm run vm:provision      # elevated: convert image, create switch/NAT/seed, create + boot VM
+npm run vm:status         # state, vCPU, memory range, IP, disks, checkpoints
+npm run vm:ssh            # shell
+```
+
+Design, resource rationale, cloud-init seeding, troubleshooting and teardown:
+[docs/VIRTUALIZATION.md](docs/VIRTUALIZATION.md).
+
 ---
 
 ## Project status
